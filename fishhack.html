@@ -246,6 +246,7 @@ header{
   </div>
   <nav class="tabs">
     <button class="tab on" data-p="new">納品書を作る</button>
+    <button class="tab" data-p="quote">見積</button>
     <button class="tab" data-p="list">納品履歴</button>
     <button class="tab" data-p="invoice">請求</button>
     <button class="tab" data-p="items">品目マスタ</button>
@@ -304,6 +305,7 @@ header{
           <div class="field">
             <label>支払方法</label>
             <input type="text" id="nvPay" list="payList" placeholder="請求書にて">
+            <datalist id="qtUnitList"><option value="kg"><option value="尾"><option value="本"><option value="枚"><option value="箱"><option value="パック"><option value="式"></datalist>
             <datalist id="payList">
               <option value="請求書にて"><option value="現金"><option value="振込">
             </datalist>
@@ -357,6 +359,116 @@ header{
       <button class="btn" onclick="printDelivery()">PDF / 印刷</button>
       <button class="btn btn-ghost" onclick="resetForm()">入力をクリア</button>
     </div>
+  </div>
+
+  <!-- ===== 見積 ===== -->
+  <div class="page" id="page-quote">
+    <div class="page-hd">
+      <h1>見積</h1>
+      <div class="sub">見積書を作って保存・印刷。受注したら納品書へそのまま転記できます</div>
+    </div>
+    <div class="slip">
+      <div class="slip-hd">
+        <h2 id="qtHd">見積情報（新規）</h2>
+        <div class="sp"></div>
+        <span class="denpyo" id="qtNo">—</span>
+      </div>
+      <div class="slip-bd">
+        <div class="grid g4">
+          <div class="field">
+            <label>宛先</label>
+            <select id="qtClient" onchange="onQtClientChange()"></select>
+          </div>
+          <div class="field" id="qtNameField" style="display:none">
+            <label>宛先名（新規先） <span style="color:var(--rust)">*</span></label>
+            <input type="text" id="qtName" placeholder="例：〇〇レストラン">
+          </div>
+          <div class="field">
+            <label>見積日</label>
+            <input type="date" id="qtDate" onchange="onQtDateChange()">
+          </div>
+          <div class="field">
+            <label>有効期限</label>
+            <input type="date" id="qtExpire">
+          </div>
+          <div class="field">
+            <label>状態</label>
+            <select id="qtStatus">
+              <option value="作成">作成</option><option value="提出済">提出済</option>
+              <option value="受注">受注</option><option value="失注">失注</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid g2" style="margin-top:12px">
+          <div class="field">
+            <label>件名</label>
+            <input type="text" id="qtSubject" placeholder="例：鮮魚お取引のお見積り">
+          </div>
+          <div class="field">
+            <label>受渡条件・納品予定</label>
+            <input type="text" id="qtTerms" placeholder="例：ご注文翌日発送／冷蔵便">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2>品目</h2><div class="sp"></div>
+        <button class="btn btn-sm" onclick="addQtRow()">＋ 行を追加</button>
+      </div>
+      <div class="slip-bd">
+        <table class="itbl">
+          <thead>
+            <tr>
+              <th style="width:90px">数量</th>
+              <th style="width:70px">単位</th>
+              <th>品名</th>
+              <th style="width:150px">産地</th>
+              <th style="width:110px">単価</th>
+              <th style="width:70px">税</th>
+              <th style="width:110px">金額</th>
+              <th style="width:34px"></th>
+            </tr>
+          </thead>
+          <tbody id="qtItems"></tbody>
+        </table>
+        <div class="grid g2" style="margin-top:14px">
+          <div class="field">
+            <label>配送料（税抜・任意）</label>
+            <input type="number" id="qtShip" class="num" placeholder="0" oninput="calcQtTotals()">
+          </div>
+          <div class="field">
+            <label>備考（見積書に印字）</label>
+            <input type="text" id="qtNote">
+          </div>
+        </div>
+        <div class="totals">
+          <div class="totals-box">
+            <div class="trow"><span>小計（税抜）</span><span class="v" id="qSub">¥0</span></div>
+            <div class="trow"><span>消費税 8%</span><span class="v" id="qTax8">¥0</span></div>
+            <div class="trow"><span>消費税 10%</span><span class="v" id="qTax10">¥0</span></div>
+            <div class="trow"><span>配送料</span><span class="v" id="qShipV">¥0</span></div>
+            <div class="trow grand"><span>合計</span><span class="v" id="qGrand">¥0</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="saveQuote()">見積を保存</button>
+      <button class="btn" onclick="printQuote()">PDF / 印刷</button>
+      <button class="btn" onclick="quoteToDelivery()">納品書へ転記</button>
+      <button class="btn btn-ghost" onclick="resetQuote()">新しい見積</button>
+      <button class="btn btn-ghost" id="qtDelBtn" style="display:none;color:var(--rust)" onclick="deleteQuote()">この見積を削除</button>
+    </div>
+
+    <div class="page-hd" style="margin-top:28px">
+      <h1 style="font-size:20px">保存した見積</h1>
+      <div class="sub" id="qtCount">—</div>
+      <div class="sp"></div>
+      <div class="field"><input type="search" id="qtSearch" placeholder="宛先・品名・番号…" oninput="renderQuotes()"></div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="qtTbl"></table></div></div>
   </div>
 
   <!-- ===== 納品履歴 ===== -->
@@ -733,7 +845,7 @@ let db=null;
 try{ firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){ console.error(e); }
 
 /* ========== 状態 ========== */
-let S={clients:{},items:[],deliveries:[],payments:{}};
+let S={clients:{},items:[],deliveries:[],payments:{},quotes:[]};
 let migData=null; // 埋め込み展開後
 
 function decodeEmbed(){
@@ -793,6 +905,7 @@ function startApp(){
   document.getElementById('invMonth').value=todayStr().slice(0,7);
   // 品目行を1つ
   addItemRow();
+  resetQuote();
   // Firebase購読
   if(db){
     setConn(true);
@@ -801,6 +914,7 @@ function startApp(){
       S.clients=d.clients||{};
       S.items=d.item_master||[];
       S.payments=d.payments||{};
+      S.quotes=d.quotes?Object.keys(d.quotes).map(k=>({_key:k,...d.quotes[k]})):[];
       // 納品レコードにFirebaseキーを埋め込む（編集・削除で使う）
       S.deliveries=d.deliveries?Object.keys(d.deliveries).map(k=>({_key:k,...d.deliveries[k]})):[];
       afterData();
@@ -842,7 +956,7 @@ function afterData(){
   seedGokurakuStores(); // 極楽湯GRYTへ店舗初期投入（未設定時のみ）
   fillClientSelects();
   onClientChange();
-  renderList(); renderItems(); renderClients(); renderBoard(); renderDash(); renderInvoiceList();
+  renderList(); renderItems(); renderClients(); renderBoard(); renderDash(); renderInvoiceList(); renderQuotes();
 }
 
 /* ========== 初期投入 ========== */
@@ -919,6 +1033,8 @@ function fillClientSelects(){
   if(keep)nv.value=keep;
   const lc=document.getElementById('listClient');
   lc.innerHTML='<option value="">全取引先</option>'+opt;
+  const qc=document.getElementById('qtClient');
+  if(qc){const keepQ=qc.value;qc.innerHTML=opt+'<option value="__new">その他（新規先・手入力）</option>';if(keepQ)qc.value=keepQ;onQtClientChange();}
   const ic=document.getElementById('invClient');
   if(ic){const keepI=ic.value;ic.innerHTML='<option value="">全取引先</option>'+opt;if(keepI)ic.value=keepI;}
 }
@@ -2303,6 +2419,317 @@ function exportCross(){
   a.href=url;a.download=`FishHack_集計_${c.selFy}年度_${c.BL||'税込'}.csv`;a.click();
   URL.revokeObjectURL(url);
   toast('CSVを出力しました','ok');
+}
+
+/* ========== 見積 ========== */
+const QT_NOTE_DEFAULT='鮮魚は水揚げ状況・相場により、価格・数量が変わる場合があります。';
+let qtEditKey=null;
+function addDays(ymd,n){const d=new Date(ymd+'T00:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function nextQuoteNo(ymd){
+  const base='Q'+(ymd||todayStr()).replace(/-/g,'').slice(2);
+  let max=0;
+  (S.quotes||[]).forEach(q=>{const m=String(q.no||'').match(new RegExp('^'+base+'-(\\d+)$'));if(m)max=Math.max(max,parseInt(m[1],10));});
+  return base+'-'+(max+1);
+}
+function onQtClientChange(){
+  const v=document.getElementById('qtClient').value;
+  document.getElementById('qtNameField').style.display=v==='__new'?'':'none';
+}
+function onQtDateChange(){
+  const d=document.getElementById('qtDate').value;
+  if(d)document.getElementById('qtExpire').value=addDays(d,7);
+  if(!qtEditKey)document.getElementById('qtNo').textContent=nextQuoteNo(d);
+}
+function addQtRow(preset){
+  const tb=document.getElementById('qtItems');
+  const tr=document.createElement('tr');
+  tr.innerHTML=`
+    <td><input type="number" class="num q-qty" step="0.01" placeholder="0" oninput="calcQtTotals()"></td>
+    <td><input type="text" class="q-unit" list="qtUnitList" placeholder="kg"></td>
+    <td><div class="suggest-wrap">
+      <input type="text" class="q-name" lang="ja" inputmode="text" placeholder="品名" autocomplete="off"
+        oninput="onQtNameInput(this)" onblur="setTimeout(()=>hideSuggest(this),150)" onkeydown="qtSuggestKey(event,this)">
+    </div></td>
+    <td><input type="text" class="q-origin" placeholder="産地"></td>
+    <td><input type="number" class="num q-price" placeholder="0" oninput="calcQtTotals()"></td>
+    <td><select class="q-tax" onchange="calcQtTotals()"><option value="8">8%</option><option value="10">10%</option></select></td>
+    <td class="rowtotal">¥0</td>
+    <td><button class="del" onclick="this.closest('tr').remove();calcQtTotals()">×</button></td>`;
+  tb.appendChild(tr);
+  if(preset){
+    tr.querySelector('.q-qty').value=preset.qty??'';
+    tr.querySelector('.q-unit').value=preset.unit??'';
+    tr.querySelector('.q-name').value=preset.name??'';
+    tr.querySelector('.q-origin').value=preset.origin??'';
+    tr.querySelector('.q-price').value=preset.price??'';
+    tr.querySelector('.q-tax').value=preset.tax??8;
+  }
+  calcQtTotals();
+}
+function qtCid(){const v=document.getElementById('qtClient').value;return v&&v!=='__new'?v:'';}
+function onQtNameInput(inp){
+  const q=inp.value.trim();
+  const wrap=inp.closest('.suggest-wrap');
+  let box=wrap.querySelector('.suggest');
+  if(!q){if(box)box.remove();return;}
+  const ql=q.toLowerCase();
+  const hits=S.items.filter(it=>it.name.toLowerCase().includes(ql)).slice(0,12);
+  if(!hits.length){if(box)box.remove();return;}
+  if(!box){box=document.createElement('div');box.className='suggest';wrap.appendChild(box);}
+  const cid=qtCid();
+  box.innerHTML=hits.map((it,i)=>{
+    const lp=latestPrice(it.name,cid);
+    return `<div class="suggest-item" data-i="${i}" onmousedown="pickQtSuggest(this)">
+      <span class="snm">${esc(it.name)}</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${it.tax}%</span>
+    </div>`;}).join('');
+  box._hits=hits; curSuggestIdx=-1;
+}
+function pickQtSuggest(el){
+  const box=el.closest('.suggest');const it=box._hits[parseInt(el.dataset.i,10)];
+  const tr=box.closest('tr');
+  tr.querySelector('.q-name').value=it.name;
+  const p=latestPrice(it.name,qtCid())||it.price_avg;
+  if(p)tr.querySelector('.q-price').value=p;
+  if(it.origins&&it.origins[0])tr.querySelector('.q-origin').value=it.origins[0];
+  tr.querySelector('.q-tax').value=it.tax||8;
+  box.remove(); calcQtTotals();
+  tr.querySelector('.q-qty').focus();
+}
+function qtSuggestKey(e,inp){
+  const box=inp.closest('.suggest-wrap').querySelector('.suggest');if(!box)return;
+  const items=[...box.querySelectorAll('.suggest-item')];
+  if(e.key==='ArrowDown'){e.preventDefault();curSuggestIdx=Math.min(curSuggestIdx+1,items.length-1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();curSuggestIdx=Math.max(curSuggestIdx-1,0);}
+  else if(e.key==='Enter'){e.preventDefault();if(curSuggestIdx>=0)pickQtSuggest(items[curSuggestIdx]);return;}
+  else return;
+  items.forEach((el,i)=>el.classList.toggle('sel',i===curSuggestIdx));
+}
+function readQtItems(){
+  return [...document.querySelectorAll('#qtItems tr')].map(tr=>{
+    const qty=parseFloat(tr.querySelector('.q-qty').value)||0;
+    const price=parseFloat(tr.querySelector('.q-price').value)||0;
+    return {tr,qty,unit:tr.querySelector('.q-unit').value.trim(),name:tr.querySelector('.q-name').value.trim(),
+      origin:tr.querySelector('.q-origin').value.trim(),price,
+      tax:parseInt(tr.querySelector('.q-tax').value,10)||10,total:Math.floor(qty*price)};
+  });
+}
+function quoteTotals(items,ship){
+  let sub=0,b8=0,b10=0;
+  items.forEach(r=>{if(!r.name)return;sub+=r.total;if(r.tax===8)b8+=r.total;else b10+=r.total;});
+  b10+=ship;
+  const tax8=Math.floor(b8*0.08),tax10=Math.floor(b10*0.10);
+  return {sub,tax8,tax10,ship,grand:sub+ship+tax8+tax10};
+}
+function calcQtTotals(){
+  const rows=readQtItems();
+  rows.forEach(r=>r.tr.querySelector('.rowtotal').textContent=yen(r.total));
+  const t=quoteTotals(rows,parseFloat(document.getElementById('qtShip').value)||0);
+  document.getElementById('qSub').textContent=yen(t.sub);
+  document.getElementById('qTax8').textContent=yen(t.tax8);
+  document.getElementById('qTax10').textContent=yen(t.tax10);
+  document.getElementById('qShipV').textContent=yen(t.ship);
+  document.getElementById('qGrand').textContent=yen(t.grand);
+  return t;
+}
+function qtToName(q){return q.client?((S.clients[q.client]||{}).name||q.client):(q.name||'');}
+function collectQuote(){
+  const sel=document.getElementById('qtClient').value;
+  const isNew=sel==='__new';
+  const name=document.getElementById('qtName').value.trim();
+  if(!sel){toast('宛先を選んでください','err');return null;}
+  if(isNew&&!name){toast('宛先名を入力してください','err');return null;}
+  const rows=readQtItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を1つ以上入力してください','err');return null;}
+  return {
+    no:document.getElementById('qtNo').textContent,
+    client:isNew?null:sel, name:isNew?name:null,
+    date:document.getElementById('qtDate').value,
+    expire:document.getElementById('qtExpire').value||null,
+    status:document.getElementById('qtStatus').value,
+    subject:document.getElementById('qtSubject').value.trim()||null,
+    terms:document.getElementById('qtTerms').value.trim()||null,
+    note:document.getElementById('qtNote').value.trim()||null,
+    ship:parseFloat(document.getElementById('qtShip').value)||0,
+    items:rows.map(r=>({qty:r.qty,unit:r.unit,name:r.name,origin:r.origin,price:r.price,tax:r.tax,total:r.total}))
+  };
+}
+async function saveQuote(){
+  const q=collectQuote(); if(!q)return;
+  if(!db){toast('Firebase未接続','err');return;}
+  try{
+    if(qtEditKey){
+      q.edited=Date.now();
+      await db.ref('fishhack/quotes/'+qtEditKey).update(q);
+    }else{
+      q.created=Date.now();
+      qtEditKey='q'+q.created;
+      await db.ref('fishhack/quotes/'+qtEditKey).set(q);
+    }
+    toast('見積を保存しました（'+q.no+'）','ok');
+    setQtEditMode();
+  }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
+}
+function setQtEditMode(){
+  document.getElementById('qtHd').textContent=qtEditKey?'見積情報（保存済みを編集中）':'見積情報（新規）';
+  document.getElementById('qtDelBtn').style.display=qtEditKey?'':'none';
+}
+function resetQuote(){
+  qtEditKey=null;
+  document.getElementById('qtItems').innerHTML='';
+  ['qtShip','qtSubject','qtTerms','qtName'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('qtNote').value=QT_NOTE_DEFAULT;
+  document.getElementById('qtStatus').value='作成';
+  document.getElementById('qtDate').value=todayStr();
+  onQtDateChange();
+  addQtRow(); setQtEditMode(); calcQtTotals();
+}
+function openQuote(key){
+  const q=(S.quotes||[]).find(x=>x._key===key); if(!q)return;
+  qtEditKey=key;
+  const sel=document.getElementById('qtClient');
+  sel.value=q.client&&S.clients[q.client]?q.client:'__new';
+  document.getElementById('qtName').value=q.client?'':(q.name||'');
+  onQtClientChange();
+  document.getElementById('qtDate').value=q.date||todayStr();
+  document.getElementById('qtExpire').value=q.expire||'';
+  document.getElementById('qtStatus').value=q.status||'作成';
+  document.getElementById('qtSubject').value=q.subject||'';
+  document.getElementById('qtTerms').value=q.terms||'';
+  document.getElementById('qtNote').value=q.note||'';
+  document.getElementById('qtShip').value=q.ship||'';
+  document.getElementById('qtNo').textContent=q.no||'—';
+  document.getElementById('qtItems').innerHTML='';
+  (q.items||[]).forEach(it=>addQtRow(it));
+  if(!(q.items||[]).length)addQtRow();
+  setQtEditMode(); calcQtTotals();
+  window.scrollTo(0,0);
+}
+async function deleteQuote(){
+  if(!qtEditKey)return;
+  if(!confirm('この見積を削除します。元に戻せません。よろしいですか？'))return;
+  try{await db.ref('fishhack/quotes/'+qtEditKey).remove();toast('見積を削除しました','ok');resetQuote();}
+  catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
+}
+function renderQuotes(){
+  const tbl=document.getElementById('qtTbl'); if(!tbl)return;
+  const kw=(document.getElementById('qtSearch').value||'').trim().toLowerCase();
+  const rows=(S.quotes||[]).filter(q=>{
+    if(!kw)return true;
+    const hay=[q.no,qtToName(q),q.subject,(q.items||[]).map(i=>i.name).join(' ')].join(' ').toLowerCase();
+    return hay.includes(kw);
+  }).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.created||0));
+  document.getElementById('qtCount').textContent=rows.length+'件';
+  if(!rows.length){
+    tbl.innerHTML='<tbody><tr><td style="padding:0"><div class="empty"><div class="big">📝</div><div class="msg">保存した見積はまだありません</div></div></td></tr></tbody>';
+    return;
+  }
+  const today=todayStr();
+  tbl.innerHTML=`<thead><tr><th>見積日</th><th>見積番号</th><th>宛先</th><th>品目</th><th>有効期限</th><th>状態</th><th class="num">合計</th></tr></thead><tbody>`+
+  rows.map(q=>{
+    const t=quoteTotals(q.items||[],q.ship||0);
+    const expired=q.expire&&q.expire<today&&(q.status==='作成'||q.status==='提出済');
+    return `<tr>
+      <td class="nowrap">${esc(q.date||'—')}</td>
+      <td class="denpyo" style="cursor:pointer;text-decoration:underline" data-key="${esc(q._key)}" onclick="openQuote(this.dataset.key)">${esc(q.no||'—')}</td>
+      <td>${esc(qtToName(q))}${q.client?'':'<span class="store-badge">新規先</span>'}</td>
+      <td class="muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((q.items||[]).map(i=>i.name).join('・'))}</td>
+      <td class="nowrap" style="${expired?'color:var(--rust);font-weight:700':''}">${esc(q.expire||'—')}${expired?' 期限切れ':''}</td>
+      <td class="nowrap">${esc(q.status||'作成')}</td>
+      <td class="num nowrap">${yen(t.grand)}</td></tr>`;
+  }).join('')+'</tbody>';
+}
+function quoteToDelivery(){
+  const sel=document.getElementById('qtClient').value;
+  if(!sel||sel==='__new'){toast('新規先は先に「取引先」タブで登録し、宛先を選び直してください','err');return;}
+  const rows=readQtItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を入力してください','err');return;}
+  const hasInput=readItems().some(r=>r.name);
+  if(hasInput&&!confirm('「納品書を作る」の入力中の内容を、この見積の内容で置き換えます。よろしいですか？'))return;
+  document.getElementById('nvClient').value=sel;
+  onClientChange();
+  document.getElementById('nvItems').innerHTML='';
+  rows.forEach(r=>addItemRow({qty:r.qty,name:r.name,origin:r.origin,price:r.price,disc:'',tax:r.tax}));
+  document.getElementById('nvShip').value=document.getElementById('qtShip').value||'';
+  document.getElementById('nvDate').value=todayStr();
+  calcTotals();
+  showPage('new');
+  toast('見積の内容を納品書に転記しました。数量を確認して保存してください','ok');
+}
+function printQuote(){
+  const q=collectQuote(); if(!q)return;
+  const t=quoteTotals(q.items,q.ship);
+  const nm=qtToName(q);
+  const rows=q.items.slice();
+  if(q.ship>0)rows.push({qty:1,unit:'式',name:'配送料',origin:'',price:q.ship,tax:10,total:q.ship});
+  const itemRows=rows.map(r=>`<tr>
+    <td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td><td>${esc(r.origin)}</td>
+    <td class="r">${qtyFmt(r.qty)}${r.unit?' '+esc(r.unit):''}</td><td class="r">${yen(r.price)}</td><td class="r">${yen(r.total)}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>見積書 ${esc(q.no)}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#0d1b2a;padding:16mm;font-size:12px}
+    .doc-hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #12395e;padding-bottom:12px;margin-bottom:16px}
+    .doc-title{font-size:26px;font-weight:800;letter-spacing:.3em;color:#12395e}
+    .doc-meta{text-align:right;font-size:12px;line-height:1.8}
+    .doc-meta b{font-size:15px}
+    .to{font-size:18px;font-weight:700;margin-bottom:4px}
+    .to u{text-underline-offset:4px}
+    .from{text-align:right;font-size:11px;line-height:1.7;color:#333}
+    .from b{font-size:13px;color:#12395e}
+    .cond{font-size:11.5px;line-height:1.9;margin-top:8px}
+    .cond span{display:inline-block;width:92px;color:#5a6b78}
+    .big{display:inline-flex;gap:24px;align-items:baseline;margin:14px 0 4px;padding:8px 16px;border:2px solid #12395e;border-radius:4px}
+    .big .l{font-size:13px;font-weight:700}
+    .big .v{font-size:24px;font-weight:800;color:#12395e;font-variant-numeric:tabular-nums}
+    table{width:100%;border-collapse:collapse;margin:14px 0}
+    th{background:#12395e;color:#fff;padding:7px 9px;font-size:11px;text-align:left}
+    th.r,td.r{text-align:right}
+    td{padding:7px 9px;border-bottom:1px solid #c9d6de;font-variant-numeric:tabular-nums}
+    .mk{color:#b5502e;font-weight:700}
+    .sum{display:flex;justify-content:flex-end;margin-top:10px}
+    .sum table{width:280px}
+    .sum td{border:none;padding:4px 9px}
+    .sum .g td{border-top:2px solid #12395e;font-size:17px;font-weight:800;color:#12395e;padding-top:8px}
+    .note{margin-top:18px;font-size:10.5px;color:#3a4b58;line-height:1.8;border-top:1px solid #c9d6de;padding-top:10px}
+    @media print{body{padding:12mm}}
+  </style></head><body>
+    <div class="doc-hd">
+      <div>
+        <div class="doc-title">御見積書</div>
+        <div style="margin-top:14px" class="to">${esc(nm)} <u>御中</u></div>
+        <div style="font-size:11px;color:#5a6b78">下記の通りお見積り申し上げます。</div>
+        <div class="cond">
+          ${q.subject?`<div><span>件名</span>${esc(q.subject)}</div>`:''}
+          ${q.terms?`<div><span>受渡条件</span>${esc(q.terms)}</div>`:''}
+          <div><span>有効期限</span>${esc(q.expire||'—')}</div>
+        </div>
+        <div class="big"><span class="l">御見積金額（税込）</span><span class="v">${yen(t.grand)}</span></div>
+      </div>
+      <div class="doc-meta">
+        <div>見積番号 <b>${esc(q.no)}</b></div>
+        <div>見積日 ${esc(q.date)}</div>
+        <div class="from" style="margin-top:12px">
+          <b>FishHack</b><br>大洗漁港 鮮魚卸<br>茨城県東茨城郡大洗町
+        </div>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>品名</th><th style="width:120px">産地</th><th class="r" style="width:80px">数量</th><th class="r" style="width:85px">単価</th><th class="r" style="width:95px">金額</th></tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <div class="sum"><table>
+      <tr><td>小計（税抜）</td><td class="r">${yen(t.sub+t.ship)}</td></tr>
+      ${t.tax8?`<tr><td>消費税 8%</td><td class="r">${yen(t.tax8)}</td></tr>`:''}
+      ${t.tax10?`<tr><td>消費税 10%</td><td class="r">${yen(t.tax10)}</td></tr>`:''}
+      <tr class="g"><td>合計</td><td class="r">${yen(t.grand)}</td></tr>
+    </table></div>
+    <div class="note">※印は軽減税率（8%）対象品目です。${q.note?'<br>'+esc(q.note):''}</div>
+  </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){toast('ポップアップを許可してください','err');return;}
+  w.document.write(html);w.document.close();
+  setTimeout(()=>{w.focus();w.print();},400);
 }
 
 /* ========== PDF / 印刷 ========== */
