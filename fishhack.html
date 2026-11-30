@@ -691,6 +691,9 @@ header{
         <button class="btn btn-primary" onclick="printInvoice()">確定してPDF発行</button>
         <button class="btn" onclick="closeModal('invEditModal')">キャンセル</button>
         <div class="sp" style="margin-left:auto"></div>
+        <div class="field" style="min-width:200px" title="お支払期限">
+          <select id="ieDue"></select>
+        </div>
         <div class="field" style="min-width:180px">
           <select id="ieFormat" onchange="renderInvoiceItems()">
             <option value="detail">明細型（品目を1行ずつ）</option>
@@ -1608,8 +1611,26 @@ function openInvoice(cid){
   });
   // この取引先が店舗を持つか記録（請求書PDFで店舗別に出すため）
   window._invHasStores = Array.isArray((S.clients[cid]||{}).stores) && (S.clients[cid]||{}).stores.length>0;
+  fillDueOptions(ym);
   renderInvoiceItems();
   document.getElementById('invEditModal').classList.add('on');
+}
+
+// お支払期限のプルダウン：請求月の翌月の日付を末日から並べる（初期値＝翌月末）
+function fillDueOptions(ym){
+  const [y,m]=ym.split('-').map(n=>parseInt(n,10));
+  const dy=m===12?y+1:y, dm=m===12?1:m+1;
+  const last=new Date(dy,dm,0).getDate();
+  const wd=['日','月','火','水','木','金','土'];
+  let h='';
+  for(let d=last;d>=1;d--){
+    const w=wd[new Date(dy,dm-1,d).getDay()];
+    const v=`${dy}-${String(dm).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    h+=`<option value="${v}">支払期限 ${dm}月${d}日（${w}）${d===last?' 月末':''}</option>`;
+  }
+  const el=document.getElementById('ieDue');
+  el.innerHTML=h;
+  el.selectedIndex=0;
 }
 
 // 明細を現在の形式で描画（明細型=品目1行ずつ編集可 / サマリ型=伝票ごと集約・読取専用）
@@ -1756,12 +1777,16 @@ function printInvoice(){
   const lastDay=new Date(parseInt(y,10),parseInt(m,10),0).getDate();
   const period=`${y}年${parseInt(m,10)}月1日 〜 ${y}年${parseInt(m,10)}月${lastDay}日`;
   const issueDate=`${y}年${parseInt(m,10)}月${lastDay}日`;
-  // お支払期限：月末締め・翌月末払い（12月分→翌年1月末）
+  // お支払期限：プルダウンで選んだ日（初期値は翌月末。12月分→翌年1月）
   const _mNum=parseInt(m,10);
-  const dueYear=_mNum===12?parseInt(y,10)+1:parseInt(y,10);
-  const dueMonth=_mNum===12?1:_mNum+1;
+  let dueYear=_mNum===12?parseInt(y,10)+1:parseInt(y,10);
+  let dueMonth=_mNum===12?1:_mNum+1;
   const dueLastDay=new Date(dueYear,dueMonth,0).getDate();
-  const dueDate=`${dueYear}年${dueMonth}月${dueLastDay}日`;
+  let dueDay=dueLastDay;
+  const _dueSel=(document.getElementById('ieDue')||{}).value;
+  if(_dueSel){const p=_dueSel.split('-').map(n=>parseInt(n,10));dueYear=p[0];dueMonth=p[1];dueDay=p[2];}
+  const dueDate=`${dueYear}年${dueMonth}月${dueDay}日`;
+  const dueTerm=dueDay===dueLastDay?'翌月末払い':`翌月${dueDay}日払い`;
 
   let bodyRows='';
   const _hasStores = window._invHasStores && rows.some(r=>r.store);
@@ -1909,7 +1934,7 @@ function printInvoice(){
       <b>お振込先</b><br>
       筑波銀行　大洗支店（店番 125）　普通 1047660<br>
       口座名義：株式会社One Table Design<br>
-      <b style="color:#12395e">お支払期限：${dueDate}</b>　<span style="color:#5a6b78">（月末締め・翌月末払い）</span><br>
+      <b style="color:#12395e">お支払期限：${dueDate}</b>　<span style="color:#5a6b78">（月末締め・${dueTerm}）</span><br>
       ※お手数ですが振込手数料は御社負担にてお願いいたします。
     </div>
   </body></html>`;
