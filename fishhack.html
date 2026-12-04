@@ -1411,7 +1411,8 @@ function printEditDelivery(){
   const denpyo=document.getElementById('emDenpyo').value.trim();
   const gyomu=document.getElementById('emGyomu').value||'';
   const pay=document.getElementById('emPay').value||'';
-  printDeliveryDoc({nm,date,denpyo,gyomu,pay,rows,t});
+  const store=(document.getElementById('emStore')?document.getElementById('emStore').value:'')||d.store||'';
+  printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows,t});
 }
 
 /* ========== 納品履歴 ========== */
@@ -2770,14 +2771,19 @@ function printDelivery(){
   const denpyo=document.getElementById('nvDenpyo').textContent;
   const gyomu=document.getElementById('nvGyomu').value||'';
   const pay=document.getElementById('nvPay').value||'';
+  const store=(document.getElementById('nvStore')||{}).value||'';
   // 配送料を品目行に統合
   const allRows=rows.slice();
   if(ship>0)allRows.push({qty:1,name:'配送料',origin:'',price:ship,disc:0,total:ship,tax:10});
-  printDeliveryDoc({nm,date,denpyo,gyomu,pay,rows:allRows,t});
+  // 表に配送料の行を入れるので、小計（税抜）にも配送料を含める（合計は変わらない）
+  printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows:allRows,t:{...t,sub:t.sub+ship}});
 }
 
 // 納品書PDFの共通生成関数
-function printDeliveryDoc({nm,date,denpyo,gyomu,pay,rows,t}){
+function printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows,t}){
+  // 店舗があれば「取引先名 ○○店 御中」にする（末尾が「店」なら付け足さない）
+  const storeLabel=store?(/店$/.test(store)?store:store+'店'):'';
+  const toName=storeLabel?(nm+' '+storeLabel):nm;
   let itemRows=rows.map(r=>`<tr>
     <td class="r">${qtyFmt(r.qty)}</td><td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td>
     <td>${esc(r.origin)}</td><td class="r">${yen(r.price)}</td>
@@ -2811,7 +2817,7 @@ function printDeliveryDoc({nm,date,denpyo,gyomu,pay,rows,t}){
     <div class="doc-hd">
       <div>
         <div class="doc-title">納品書</div>
-        <div style="margin-top:14px" class="to">${esc(nm)} <u>御中</u></div>
+        <div style="margin-top:14px" class="to">${esc(toName)} <u>御中</u></div>
         <div style="font-size:11px;color:#5a6b78">下記の通り納品いたします。</div>
       </div>
       <div class="doc-meta">
