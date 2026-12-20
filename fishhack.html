@@ -236,6 +236,7 @@ header{
 .ochip.done{background:#e6f2ec;color:#255740}
 .ochip.arrive{background:#eef1f3;color:#4a5a66}
 .oship{font-size:13px;font-weight:700;color:var(--rust);margin-bottom:8px}
+.ojoin{font-size:13px;color:var(--muted);margin-bottom:4px}
 .cal-more{font-size:11px;color:var(--muted)}
 .cal-count{display:none}
 .cal-legend{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px}
@@ -1436,7 +1437,7 @@ async function saveDelivery(){
   if(Array.isArray(_stores)&&_stores.length&&!_store){toast('店舗を選んでください','err');return;}
   const rows=readItems().filter(r=>r.name);
   if(!rows.length){toast('品目を1つ以上入力してください','err');return;}
-  if(ordToDelivery&&rows.some(r=>!r.qty||!r.price)){toast('数量と単価を全部入れてください','err');return;}
+  if(ordToDelivery.length&&rows.some(r=>!r.qty||!r.price)){toast('数量と単価を全部入れてください','err');return;}
   const ship=parseFloat(document.getElementById('nvShip').value)||0;
   const items=rows.map(r=>({qty:r.qty,name:r.name,origin:r.origin,price:r.price,disc:r.disc,total:r.total,tax:r.tax}));
   if(ship>0)items.push({qty:1,name:'配送料',origin:'',price:ship,disc:0,total:ship,tax:10});
@@ -1453,7 +1454,7 @@ async function saveDelivery(){
   try{
     const key='d'+Date.now();
     await db.ref('fishhack/deliveries/'+key).set(rec);
-    if(ordToDelivery)await db.ref('fishhack/orders/'+ordToDelivery).update({delivery:key});
+    if(ordToDelivery.length)await ordWrite(Object.fromEntries(ordToDelivery.map(k=>[k,{delivery:key}])));
     // 取引先の納品件数を+1
     const c=S.clients[cid];
     await db.ref('fishhack/clients/'+cid+'/delivery_count').set((c.delivery_count||0)+1);
@@ -1462,7 +1463,7 @@ async function saveDelivery(){
   }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
 }
 function resetForm(){
-  ordToDelivery='';
+  ordToDelivery=[];
   document.getElementById('nvOrder').style.display='none';
   document.getElementById('nvItems').innerHTML='';
   document.getElementById('nvShip').value='';
@@ -3547,7 +3548,7 @@ function printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows,t}){
 /* ========== 発注カレンダー ==========
    fishhack/orders/{key} = {client,store,date,items:[{name,qty,unit}],memo,confirmed,line:{text,at,gid,group,uid,name},delivery,created,edited}
    LINEの自動返信役は line と created だけを書き込む。品目と納品日はここで読み取り、人が確認して保存する。 */
-let calYm='',calDay='',omKey='',ordToDelivery='';
+let calYm='',calDay='',omKeys=[],ordToDelivery=[];
 const KANJI_NUM={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10,半:0.5};
 const ORD_UNIT='尾|本|杯|枚|匹|個|玉|束|袋|箱|樽|柵|丁|盛|つ|人前|切れ|切|パック|pc|p|ケース|cs|フィレ|kg|キロ|グラム|g|(?:特大|大|中|小)(?:サイズ|きめ)?(?=で|を|と|、|,|\\s|$|お願い)';
 /* 注文で使う漢字 → 品目マスタのカタカナ */
@@ -3615,6 +3616,24 @@ function ordView(o){
   return {...o,client:guessClient(o.line),date:parseOrderDate(o.line.text,o.line.at),items:parseOrderItems(o.line.text),memo:'',st:'new'};
 }
 function ordDone(o){return !!o.delivery&&S.deliveries.some(d=>d._key===o.delivery);}
+/* 同じ取引先・店舗・納品日の発注は、自動で1つにまとめて扱う。元の記録は消さない。
+   確認待ちと納品書済は混ぜない。into は「直す」で別の発注にまとめ終わった印 */
+function ordGroups(){
+  const ids=new Set(S.orders.map(o=>o._key)),by={},out=[];
+  S.orders.filter(o=>!(o.into&&ids.has(o.into))).map(ordView).sort((a,b)=>(a.created||0)-(b.created||0)).forEach(o=>{
+    const g={...o,keys:[o._key],lines:o.line?[o.line]:[]},k=JSON.stringify([o.client,o.store||'',o.date]),t=by[k];
+    if(o.st!==''||!o.client||!o.date){out.push(g);return;}
+    if(!t){by[k]=g;out.push(g);return;}
+    t.keys.push(o._key);t.lines.push(...g.lines);t.items=[...t.items,...o.items];
+    if(o.memo&&!(t.memo||'').split('\n').includes(o.memo))t.memo=t.memo?t.memo+'\n'+o.memo:o.memo;
+  });
+  return out;
+}
+function ordGroup(key){return ordGroups().find(g=>g.keys.includes(key));}
+/* まとめた発注に、into でつながっている元の記録も足す */
+function ordLinked(keys){const s=new Set(keys);let n;do{n=s.size;S.orders.forEach(o=>{if(o.into&&s.has(o.into))s.add(o._key);});}while(s.size>n);return [...s];}
+/* 何件かの発注を一度に書きかえる。途中まで書かれた状態にはならない */
+function ordWrite(map){const w={};Object.entries(map).forEach(([k,v])=>{if(v===null)w[k]=null;else Object.entries(v).forEach(([f,x])=>{w[k+'/'+f]=x;});});return db.ref('fishhack/orders').update(w);}
 function ordName(o){return (S.clients[o.client]||{}).name||(o.line&&(o.line.group||o.line.name))||'取引先を選ぶ';}
 /* 宅配便の取引先は、納品日より前に出荷する。取引先の設定がなければ CABLE だけ前日 */
 function shipDays(cid){const c=S.clients[cid]||{};return c.ship_before!=null?+c.ship_before:(/^cable$/i.test((c.name||'').trim())?1:0);}
@@ -3629,7 +3648,7 @@ function calPick(d){calDay=d;calYm=d.slice(0,7);renderCal();}
 
 function renderCal(){
   if(!calYm){calDay=todayStr();calYm=calDay.slice(0,7);}
-  const list=S.orders.map(ordView).sort((a,b)=>(a.created||0)-(b.created||0));
+  const list=ordGroups();
   // 宅配便の発注は、作業をする出荷日に内容を出し、納品日には「着」だけを出す
   const by={},put=(d,o)=>(by[d]=by[d]||[]).push(o);
   list.forEach(o=>{if(!o.date)return;const s=shipDate(o);if(s){put(s,{...o,ship:s});put(o.date,{...o,arrive:s});}else put(o.date,o);});
@@ -3651,6 +3670,7 @@ function renderCal(){
   document.getElementById('calDayBody').innerHTML=day.map(o=>o.arrive?`<div class="oitem"><div class="oitem-hd"><b>${esc(ordName(o))}</b><span class="ochip arrive">${md(o.arrive)}に出荷した分が着く日</span></div></div>`:`<div class="oitem">
       <div class="oitem-hd"><b>${esc(ordName(o))}</b>${o.store?`<span class="store-badge">${esc(o.store)}</span>`:''}<span class="ochip ${o.st}">${ORD_LABEL[o.st]}</span></div>
       ${o.ship?`<div class="oship">この日に宅配便で出荷 → ${md(o.date)} 着</div>`:''}
+      ${o.keys.length>1?`<div class="ojoin">${o.keys.length}回の発注をまとめています</div>`:''}
       <table class="olines">${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(ordQty(i))}</td></tr>`).join('')}</table>
       ${o.memo?`<div class="omemo">${esc(o.memo)}</div>`:''}
       <div class="oact">${o.st==='new'?`<button class="btn btn-sm btn-primary" onclick="openOrder('${esc(o._key)}')">内容を確認する</button>`
@@ -3700,12 +3720,12 @@ function addOrderRow(i,focus){
   if(focus)tr.querySelector('.om-name').focus();
 }
 function openOrder(key){
-  const raw=key?S.orders.find(o=>o._key===key):null;
-  if(key&&!raw)return;
-  const o=raw?ordView(raw):{client:'',date:calDay||todayStr(),items:[]};
-  omKey=key||'';
+  const g=key?ordGroup(key):null;
+  if(key&&!g)return;
+  const o=g||{client:'',date:calDay||todayStr(),items:[],lines:[]};
+  omKeys=g?g.keys:[];
   document.getElementById('omTitle').textContent=!key?'発注を入れる':o.st==='new'?'LINEの発注を確認する':'発注を直す';
-  document.getElementById('omLine').innerHTML=o.line?`<div class="field"><label>LINEの文章（${esc(o.line.group||'')} ${esc(o.line.name||'')}）</label></div><div class="oline-src">${esc(o.line.text)}</div>`:'';
+  document.getElementById('omLine').innerHTML=o.lines.map(l=>`<div class="field"><label>LINEの文章（${esc(l.group||'')} ${esc(l.name||'')}）</label></div><div class="oline-src">${esc(l.text)}</div>`).join('');
   document.getElementById('omNames').innerHTML='';
   (S.items||[]).slice(0,200).forEach(it=>{if(it&&it.name){const p=document.createElement('option');p.value=it.name;document.getElementById('omNames').appendChild(p);}});
   document.getElementById('omClient').innerHTML='<option value="">— 取引先を選択 —</option>'+clientList().map(c=>{const p=document.createElement('option');p.value=c.id;p.textContent=c.name;return p.outerHTML;}).join('');
@@ -3729,14 +3749,14 @@ async function saveOrder(){
   if(!items.length){toast('品目を1つ以上入れてください','err');return;}
   const rec={client:cid,store:store||null,date,items,memo:document.getElementById('omMemo').value.trim()||null,confirmed:true};
   try{
-    if(omKey)await db.ref('fishhack/orders/'+omKey).update({...rec,edited:Date.now()});
+    if(omKeys.length){const [k,...rest]=omKeys,w={[k]:{...rec,edited:Date.now()}};rest.forEach(x=>{w[x]={into:k};});await ordWrite(w);}
     else await db.ref('fishhack/orders/o'+Date.now()).set({...rec,created:Date.now()});
     closeModal('orderModal');calPick(shipDate(rec)||date);toast('発注を保存しました','ok');
   }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
 }
 async function deleteOrder(){
-  if(!omKey||!confirm('この発注を削除します。元に戻せません。よろしいですか？'))return;
-  try{await db.ref('fishhack/orders/'+omKey).remove();closeModal('orderModal');toast('発注を削除しました','ok');}
+  if(!omKeys.length||!confirm((omKeys.length>1?'まとめている'+omKeys.length+'回分の発注を、全部':'この発注を')+'削除します。元に戻せません。よろしいですか？'))return;
+  try{await ordWrite(Object.fromEntries(ordLinked(omKeys).map(k=>[k,null])));closeModal('orderModal');toast('発注を削除しました','ok');}
   catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
 }
 
@@ -3751,7 +3771,7 @@ function ordItemName(name,cid){
   return best?best.name:name;
 }
 function orderToDelivery(key){
-  const o=S.orders.find(x=>x._key===key);if(!o)return;
+  const o=ordGroup(key);if(!o)return;
   if(!S.clients[o.client]){toast('取引先が見つかりません。「直す」から選び直してください','err');return;}
   if(readItems().some(r=>r.name)&&!confirm('「納品書を作る」の入力中の内容を、この発注の内容で置き換えます。よろしいですか？'))return;
   resetForm();
@@ -3764,7 +3784,7 @@ function orderToDelivery(key){
     // 納品書の数量はkgなどの実数。尾・本・枚の数は入れず、量った数を入れてもらう
     addItemRow({qty:/^(kg|パック|箱|個|ケース|袋)$/.test(i.unit)?i.qty:'',name,origin:String((it.origins||[])[0]||'').replace(/[(（]\d+尾[)）]$/,''),price:latestPrice(name,o.client)||'',disc:'',tax:it.tax||8});
   });
-  ordToDelivery=key;
+  ordToDelivery=o.keys;
   const b=document.getElementById('nvOrder');b.style.display='';
   b.innerHTML='<b>発注の内容</b>　'+esc((o.items||[]).map(i=>i.name+' '+ordQty(i)).join('、'))+(o.memo?'<br>'+esc(o.memo):'')+'<br>品名と単価を確かめ、量った数量を入れて保存してください。';
   calcTotals();showPage('new');
