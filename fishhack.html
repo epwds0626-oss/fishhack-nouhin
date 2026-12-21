@@ -3682,6 +3682,8 @@ function ordGroup(key){return ordGroups().find(g=>g.keys.includes(key));}
 function ordLinked(keys){const s=new Set(keys);let n;do{n=s.size;S.orders.forEach(o=>{if(o.into&&s.has(o.into))s.add(o._key);});}while(s.size>n);return [...s];}
 /* 何件かの発注を一度に書きかえる。途中まで書かれた状態にはならない */
 function ordWrite(map){const w={};Object.entries(map).forEach(([k,v])=>{if(v===null)w[k]=null;else Object.entries(v).forEach(([f,x])=>{w[k+'/'+f]=x;});});return db.ref('fishhack/orders').update(w);}
+// 文中の https://… を押せるリンクにする（インフォマートの取引ページなど）。esc した後の文字に使う
+function linkify(h){return String(h).replace(/https:\/\/[^\s<"]+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`);}
 function ordName(o){return (S.clients[o.client]||{}).name||(o.line&&(o.line.group||o.line.name))||'取引先を選ぶ';}
 /* 宅配便の取引先は、納品日より前に出荷する。取引先の設定がなければ CABLE だけ前日 */
 function shipDays(cid){const c=S.clients[cid]||{};return c.ship_before!=null?+c.ship_before:(/^cable$/i.test((c.name||'').trim())?1:0);}
@@ -3728,7 +3730,7 @@ function renderCal(){
   // LINEの確認待ち
   const nw=list.filter(o=>o.st==='new');
   document.getElementById('ordInbox').style.display=nw.length?'':'none';
-  document.getElementById('ordInboxTitle').textContent='LINEから届いた発注　確認待ち '+nw.length+'件';
+  document.getElementById('ordInboxTitle').textContent='LINE・インフォマートから届いた発注　確認待ち '+nw.length+'件';
   document.getElementById('ordInboxBody').innerHTML=nw.map(o=>{const a=new Date(o.line.at||o.created);return `<div class="oinbox-row">
       <div class="tx"><b>${esc(ordName(o))}</b> <span class="muted" style="font-size:12px">${esc(o.line.name||'')} ${a.getMonth()+1}/${a.getDate()} ${a.getHours()}:${String(a.getMinutes()).padStart(2,'0')} 受信・${o.date?'納品 '+md(o.date)+(shipDate(o)?'（出荷 '+md(shipDate(o))+'）':''):'納品日の記載なし'}</span><br>${esc(o.items.map(i=>i.name+' '+ordQty(i)).join('、')||o.line.text)}</div>
       <button class="btn btn-sm btn-primary" onclick="openOrder('${esc(o._key)}')">内容を確認する</button></div>`;}).join('');
@@ -3773,7 +3775,7 @@ function openOrder(key){
   const o=g||{client:'',date:calDay||todayStr(),items:[],lines:[]};
   omKeys=g?g.keys:[];
   document.getElementById('omTitle').textContent=!key?'発注を入れる':o.st==='new'?'LINEの発注を確認する':'発注を直す';
-  document.getElementById('omLine').innerHTML=o.lines.map(l=>`<div class="field"><label>LINEの文章（${esc(l.group||'')} ${esc(l.name||'')}）</label></div><div class="oline-src">${esc(l.text)}</div>`).join('');
+  document.getElementById('omLine').innerHTML=o.lines.map(l=>`<div class="field"><label>${l.group==='インフォマート'?'インフォマートの発注（'+esc(l.name||'')+'）':`LINEの文章（${esc(l.group||'')} ${esc(l.name||'')}）`}</label></div><div class="oline-src">${linkify(esc(l.text))}</div>`).join('');
   document.getElementById('omNames').innerHTML='';
   (S.items||[]).slice(0,200).forEach(it=>{if(it&&it.name){const p=document.createElement('option');p.value=it.name;document.getElementById('omNames').appendChild(p);}});
   document.getElementById('omClient').innerHTML='<option value="">— 取引先を選択 —</option>'+clientList().map(c=>{const p=document.createElement('option');p.value=c.id;p.textContent=c.name;return p.outerHTML;}).join('');
