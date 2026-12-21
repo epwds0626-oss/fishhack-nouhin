@@ -6,6 +6,7 @@
 <title>FishHack 納品管理</title>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <style>
 /* ===== FishHack : 生鮮魚卸の帳場 =====
@@ -280,15 +281,11 @@ header{
     <div style="font-size:30px;margin-bottom:8px">🐟</div>
     <div style="font-size:20px;font-weight:800;letter-spacing:.06em;color:#12395e">FishHack</div>
     <div style="font-size:12px;color:#5a6b78;margin:4px 0 22px">大洗漁港 鮮魚卸 納品管理</div>
-    <input type="password" id="lockInput" placeholder="合言葉を入力"
-      style="width:100%;padding:11px 14px;border:1px solid #c9d6de;border-radius:8px;font-size:16px;text-align:center;letter-spacing:.1em;outline:none"
-      onkeydown="if(event.key==='Enter')checkLock()">
-    <div id="lockErr" style="color:#b5502e;font-size:13px;height:18px;margin:8px 0 4px"></div>
-    <button onclick="checkLock()"
-      style="width:100%;padding:11px;background:#1c5c93;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer">入る</button>
-    <label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:12px;color:#5a6b78;cursor:pointer">
-      <input type="checkbox" id="lockRemember" checked> この端末で記憶する
-    </label>
+    <div id="lockMsg" style="font-size:14px;color:#33434f;line-height:1.7;margin-bottom:16px">Googleアカウントでログインしてください</div>
+    <button id="lockBtn" onclick="fhSignIn()"
+      style="width:100%;min-height:46px;padding:11px;background:#1c5c93;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer">Googleでログイン</button>
+    <button id="lockOut" onclick="firebase.auth().signOut()"
+      style="display:none;width:100%;min-height:44px;margin-top:10px;background:none;border:1px solid #c9d6de;color:#33434f;border-radius:8px;font-size:14px;cursor:pointer">別のアカウントでログインする</button>
   </div>
 </div>
 
@@ -296,7 +293,7 @@ header{
   <div class="hd-top">
     <div class="brand"><b>FishHack</b><span>大洗漁港 鮮魚卸 納品管理</span></div>
     <div class="hd-status"><span class="dot" id="connDot"></span><span id="connTxt">接続中…</span>
-      <button onclick="lockAgain()" title="ロックする" style="margin-left:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#cfe3f0;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">🔒 ロック</button>
+      <button onclick="lockAgain()" title="ログアウトする" style="margin-left:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#cfe3f0;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">ログアウト</button>
     </div>
   </div>
   <nav class="tabs">
@@ -1093,40 +1090,46 @@ function decodeEmbed(){
 }
 
 /* ========== 起動 ========== */
-/* ========== 合言葉ロック ========== */
-const LOCK_PASS="Fish0626";
-const LOCK_KEY="fishhack_unlocked";
+/* ========== ログイン【R8.12.21】 ==========
+   取引先・請求・納品のデータは、Googleでログインした決まった人だけが読み書きできる。
+   誰が使えるかはFirebaseのルールが決める。ここでは実際に読めるかを確かめて、読めなければログイン画面を出す。 */
 let appStarted=false;
-
-function checkLock(){
-  const v=document.getElementById('lockInput').value;
-  if(v===LOCK_PASS){
-    if(document.getElementById('lockRemember').checked){
-      try{localStorage.setItem(LOCK_KEY,'1');}catch(e){}
-    }
-    unlockApp();
-  }else{
-    document.getElementById('lockErr').textContent='合言葉が違います';
-    document.getElementById('lockInput').value='';
-    document.getElementById('lockInput').focus();
-  }
+function lockShow(msg,wrongUser){
+  document.getElementById('lockScreen').style.display='flex';
+  document.getElementById('lockMsg').textContent=msg;
+  document.getElementById('lockBtn').style.display=wrongUser?'none':'block';
+  document.getElementById('lockOut').style.display=wrongUser?'block':'none';
 }
+function fhSignIn(){
+  const p=new firebase.auth.GoogleAuthProvider();
+  p.setCustomParameters({prompt:'select_account'});
+  firebase.auth().signInWithPopup(p).catch(e=>{
+    const c=(e&&e.code)||String(e);
+    // ポップアップが使えない端末（スマホのアプリ内ブラウザなど）は画面を切り替えてログイン
+    if(/popup|operation-not-supported/.test(c))return firebase.auth().signInWithRedirect(p);
+    lockShow(/configuration-not-found|operation-not-allowed|unauthorized-domain/.test(c)
+      ?'ログインの設定がまだ終わっていません（'+c+'）。社長に連絡してください。'
+      :'ログインできませんでした（'+c+'）',false);
+  });
+}
+function lockAgain(){ firebase.auth().signOut().then(()=>location.reload()); }
 function unlockApp(){
   document.getElementById('lockScreen').style.display='none';
   if(!appStarted){appStarted=true;startApp();}
 }
-function lockAgain(){
-  try{localStorage.removeItem(LOCK_KEY);}catch(e){}
-  location.reload();
-}
 
 /* ========== 起動 ========== */
 window.addEventListener('DOMContentLoaded',()=>{
-  // 記憶済みなら即解除、そうでなければロック画面のまま
-  let remembered=false;
-  try{remembered=localStorage.getItem(LOCK_KEY)==='1';}catch(e){}
-  if(remembered){unlockApp();}
-  else{setTimeout(()=>document.getElementById('lockInput').focus(),100);}
+  try{localStorage.removeItem('fishhack_unlocked');}catch(e){}   // 旧・合言葉の記憶は使わない
+  if(!db){lockShow('Firebaseに接続できません',false);return;}
+  firebase.auth().getRedirectResult().catch(()=>{});
+  firebase.auth().onAuthStateChanged(user=>{
+    if(!user){lockShow('Googleアカウントでログインしてください',false);return;}
+    lockShow('確認しています…',false);document.getElementById('lockBtn').style.display='none';
+    db.ref('fishhack/_meta').once('value')
+      .then(()=>unlockApp())
+      .catch(()=>lockShow((user.email||'このアカウント')+' ではFishHackを使えません',true));
+  });
 });
 
 function startApp(){
@@ -1186,7 +1189,38 @@ async function seedGokurakuStores(){
   }
 }
 
+/* ========== 日ごとの売上合計の書き出し【R8.12.21】 ==========
+   WCSA（店長日報・日別人件費・シフトの人件費見込み）は、ここの合計だけを読む。取引先名や単価は外に出さない。
+   fishhack_daily/YYYY-MM-DD = {net:税抜, gross:税込, n:伝票数, xnet・xgross:Excel取込分}
+   計算はWCSAで使っていた計算と同じ（伝票ごとに税率別に端数切り捨て）。 */
+let dailyPrev=null, dailyTimer=null;
+function dailyOf(list){
+  const num=v=>{v=+v;return isNaN(v)?0:v}, by={};
+  list.forEach(d=>{
+    if(!d||!d.date)return;
+    const k=String(d.date).replace(/\//g,'-');
+    let n=0,t8=0,t10=0;
+    (d.items||[]).forEach(it=>{const t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));n+=t;if(+it.tax===8)t8+=t;else t10+=t;});
+    const g=n+Math.floor(t8*0.08)+Math.floor(t10*0.10), o=by[k]||(by[k]={net:0,gross:0,n:0,xnet:0,xgross:0});
+    if(d.source==='excel'){o.xnet+=n;o.xgross+=g;}else{o.net+=n;o.gross+=g;o.n++;}
+  });
+  return by;
+}
+function syncDaily(){
+  clearTimeout(dailyTimer);
+  dailyTimer=setTimeout(async()=>{
+    try{
+      if(dailyPrev===null){const sn=await db.ref('fishhack_daily').once('value');dailyPrev=sn.val()||{};}
+      const now=dailyOf(S.deliveries), upd={};
+      Object.keys(now).forEach(k=>{if(JSON.stringify(now[k])!==JSON.stringify(dailyPrev[k]))upd[k]=now[k];});
+      Object.keys(dailyPrev).forEach(k=>{if(!now[k])upd[k]=null;});
+      if(Object.keys(upd).length){await db.ref('fishhack_daily').update(upd);}
+      dailyPrev=now;
+    }catch(e){console.warn('日ごとの合計を書き出せませんでした',e);}
+  },1500);
+}
 function afterData(){
+  syncDaily();
   const empty=Object.keys(S.clients).length===0;
   document.getElementById('setupBanner').style.display=empty?'flex':'none';
   seedGokurakuStores(); // 極楽湯GRYTへ店舗初期投入（未設定時のみ）
