@@ -1094,23 +1094,33 @@ function decodeEmbed(){
    取引先・請求・納品のデータは、Googleでログインした決まった人だけが読み書きできる。
    誰が使えるかはFirebaseのルールが決める。ここでは実際に読めるかを確かめて、読めなければログイン画面を出す。 */
 let appStarted=false;
-function lockShow(msg,wrongUser){
+function lockShow(msg,wrongUser,isHtml){
   document.getElementById('lockScreen').style.display='flex';
-  document.getElementById('lockMsg').textContent=msg;
+  document.getElementById('lockMsg')[isHtml?'innerHTML':'textContent']=msg;
   document.getElementById('lockBtn').style.display=wrongUser?'none':'block';
   document.getElementById('lockOut').style.display=wrongUser?'block':'none';
 }
 function fhSignIn(){
   const p=new firebase.auth.GoogleAuthProvider();
   p.setCustomParameters({prompt:'select_account'});
+  // 【R8.12.21】画面を切り替えるログイン（redirect）は、今のスマホのブラウザでは
+  // 「missing initial state」で失敗するため使わない。別の窓（ポップアップ）だけでログインする。
   firebase.auth().signInWithPopup(p).catch(e=>{
     const c=(e&&e.code)||String(e);
-    // ポップアップが使えない端末（スマホのアプリ内ブラウザなど）は画面を切り替えてログイン
-    if(/popup|operation-not-supported/.test(c))return firebase.auth().signInWithRedirect(p);
+    if(/popup-closed-by-user|cancelled-popup-request/.test(c))return lockShow('Googleアカウントでログインしてください',false);
+    if(/popup-blocked/.test(c))return lockShow('ログインの窓が開けませんでした。もう一度「Googleでログイン」を押してください。',false);
+    if(/operation-not-supported|web-storage-unsupported/.test(c))return lockShow(
+      'このブラウザではGoogleログインが使えません。<br>ChromeかSafariでこのページを開いてください。<br>'+
+      '<button onclick="fhCopyUrl(this)" style="margin-top:10px;padding:8px 14px;border:1px solid #c9d6de;border-radius:8px;background:#fff;font-size:13px;cursor:pointer">このページの住所をコピー</button>',false,true);
     lockShow(/configuration-not-found|operation-not-allowed|unauthorized-domain/.test(c)
       ?'ログインの設定がまだ終わっていません（'+c+'）。社長に連絡してください。'
       :'ログインできませんでした（'+c+'）',false);
   });
+}
+function fhCopyUrl(b){
+  const u=location.href.split('#')[0].replace(/[?&]openExternalBrowser=1/,'');
+  (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>{b.textContent='コピーしました';})
+    .catch(()=>{prompt('この住所をコピーしてください',u);});
 }
 function lockAgain(){ firebase.auth().signOut().then(()=>location.reload()); }
 function unlockApp(){
@@ -1119,6 +1129,10 @@ function unlockApp(){
 }
 
 /* ========== 起動 ========== */
+// LINEの中のブラウザではGoogleログインができないので、いつものブラウザで開き直す
+if(/ Line\//i.test(navigator.userAgent)&&!/[?&]openExternalBrowser=1/.test(location.search)){
+  location.replace(location.pathname+(location.search?location.search+'&':'?')+'openExternalBrowser=1'+location.hash);
+}
 window.addEventListener('DOMContentLoaded',()=>{
   try{localStorage.removeItem('fishhack_unlocked');}catch(e){}   // 旧・合言葉の記憶は使わない
   if(!db){lockShow('Firebaseに接続できません',false);return;}
