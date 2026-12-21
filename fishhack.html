@@ -3732,7 +3732,7 @@ function renderCal(){
   document.getElementById('ordInbox').style.display=nw.length?'':'none';
   document.getElementById('ordInboxTitle').textContent='LINE・インフォマートから届いた発注　確認待ち '+nw.length+'件';
   document.getElementById('ordInboxBody').innerHTML=nw.map(o=>{const a=new Date(o.line.at||o.created);return `<div class="oinbox-row">
-      <div class="tx"><b>${esc(ordName(o))}</b> <span class="muted" style="font-size:12px">${esc(o.line.name||'')} ${a.getMonth()+1}/${a.getDate()} ${a.getHours()}:${String(a.getMinutes()).padStart(2,'0')} 受信・${o.date?'納品 '+md(o.date)+(shipDate(o)?'（出荷 '+md(shipDate(o))+'）':''):'納品日の記載なし'}</span><br>${esc(o.items.map(i=>i.name+' '+ordQty(i)).join('、')||o.line.text)}</div>
+      <div class="tx"><b>${esc(ordName(o))}</b> <span class="muted" style="font-size:12px">${esc(o.line.name||'')} ${a.getMonth()+1}/${a.getDate()} ${a.getHours()}:${String(a.getMinutes()).padStart(2,'0')} 受信・${o.date?'納品 '+md(o.date)+(shipDate(o)?'（出荷 '+md(shipDate(o))+'）':''):'納品日の記載なし'}</span><br>${linkify(esc(o.items.map(i=>i.name+' '+ordQty(i)).join('、')||o.line.text))}</div>
       <button class="btn btn-sm btn-primary" onclick="openOrder('${esc(o._key)}')">内容を確認する</button></div>`;}).join('');
 }
 
