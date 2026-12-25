@@ -3702,6 +3702,8 @@ function renderCal(){
   // 宅配便の発注は、作業をする出荷日に内容を出し、納品日には「着」だけを出す
   const by={},put=(d,o)=>(by[d]=by[d]||[]).push(o);
   list.forEach(o=>{if(!o.date)return;const s=shipDate(o);if(s){put(s,{...o,ship:s});put(o.date,{...o,arrive:s});}else put(o.date,o);});
+  // 納品書を作り終えた発注は、一番下へ（ほかの順番は変えない）
+  Object.values(by).forEach(os=>os.sort((a,b)=>(a.st==='done')-(b.st==='done')));
   const [y,m]=calYm.split('-').map(Number);
   document.getElementById('calTitle').textContent=y+'年'+m+'月';
   const first=calYm+'-01',start=addDays(first,-new Date(y,m-1,1).getDay());
