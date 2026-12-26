@@ -344,7 +344,7 @@ header{
           </div>
           <div class="field" id="nvStoreField" style="display:none">
             <label>店舗 <span style="color:var(--rust)">*</span></label>
-            <select id="nvStore"><option value="">— 店舗を選択 —</option></select>
+            <select id="nvStore" onchange="autoShip()"><option value="">— 店舗を選択 —</option></select>
           </div>
           <div class="field">
             <label>納品日</label>
@@ -394,6 +394,8 @@ header{
           <div class="field">
             <label>配送料（税抜・任意）</label>
             <input type="number" id="nvShip" class="num" placeholder="0" oninput="calcTotals()">
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="setShip()">2,332円を入れる</button>
+            <div class="muted" id="nvShipNote" style="font-size:12px;margin-top:4px"></div>
           </div>
         </div>
 
@@ -523,6 +525,7 @@ header{
           <div class="field">
             <label>配送料（税抜・任意）</label>
             <input type="number" id="qtShip" class="num" placeholder="0" oninput="calcQtTotals()">
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="document.getElementById('qtShip').value=SHIP_DEFAULT;calcQtTotals()">2,332円を入れる</button>
           </div>
           <div class="field">
             <label>備考（見積書に印字）</label>
@@ -1338,6 +1341,29 @@ function nextDenpyo(clientId){
   });
   return pre+String(max+1).padStart(3,'0');
 }
+// 配送料の初めの値（税抜）。直近の納品書に配送料が付いている納品先だけ、自動で入れる【2026-12-26】
+const SHIP_DEFAULT=2332;
+let shipAuto=false;   // 今入っている配送料が、自動で入れた物か（手で入れた金額は変えない）
+function shipUsual(cid,store){
+  const has=d=>(d.items||[]).some(i=>i.name==='配送料'||i.name==='送料');
+  const ds=S.deliveries.filter(d=>d.client===cid&&d.date).sort((a,b)=>a.date<b.date?1:-1);
+  const mine=ds.filter(d=>(d.store||'')===(store||'')).slice(0,3);
+  if(mine.length)return mine.filter(has).length*2>mine.length;
+  if(!store)return false;
+  const rest=ds.slice(0,10);return rest.length>0&&rest.filter(has).length*2>rest.length;   // 初めての店舗は、同じ取引先のほかの店舗に合わせる
+}
+function autoShip(){
+  const cid=document.getElementById('nvClient').value,store=document.getElementById('nvStore').value;
+  const el=document.getElementById('nvShip'),note=document.getElementById('nvShipNote');
+  if(el.value&&!(shipAuto&&+el.value===SHIP_DEFAULT))return;
+  const on=!!cid&&shipUsual(cid,store);
+  el.value=on?SHIP_DEFAULT:'';shipAuto=on;
+  note.textContent=on?'いつも配送料が付く納品先なので、自動で入れました':'';
+  calcTotals();
+}
+function setShip(){document.getElementById('nvShip').value=SHIP_DEFAULT;shipAuto=false;document.getElementById('nvShipNote').textContent='';calcTotals();}
+// 品目の消費税は8%（食品）。配送料・箱代などだけ10%
+function itemTax(name){return /配送|送料|運賃|箱代|クール代|手数料/.test(name||'')?10:8;}
 function onClientChange(){
   const cid=document.getElementById('nvClient').value;
   document.getElementById('nvDenpyo').textContent=cid?nextDenpyo(cid):'—';
@@ -1354,6 +1380,7 @@ function onClientChange(){
     sel.innerHTML='<option value="">— 店舗を選択 —</option>';
     field.style.display='none';
   }
+  autoShip();
 }
 
 /* ========== 品目入力行 ========== */
@@ -1379,7 +1406,7 @@ function addItemRow(preset){
     tr.querySelector('.it-origin').value=preset.origin??'';
     tr.querySelector('.it-price').value=preset.price??'';
     tr.querySelector('.it-disc').value=preset.disc??'';
-    tr.querySelector('.it-tax').value=preset.tax??10;
+    tr.querySelector('.it-tax').value=preset.tax??8;
   }
   calcTotals();
 }
@@ -1400,7 +1427,7 @@ function onNameInput(inp){
     const lp=latestPrice(it.name,cid);
     return `<div class="suggest-item" data-i="${i}" onmousedown="pickSuggest(this)">
       <span class="snm">${esc(it.name)}</span>
-      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${it.tax}%</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${itemTax(it.name)}%</span>
     </div>`;}).join('');
   box._hits=hits; curSuggestIdx=-1;
 }
@@ -1411,7 +1438,7 @@ function pickSuggest(el){
   const p=latestPrice(it.name,document.getElementById('nvClient').value)||it.price_avg;
   if(p)tr.querySelector('.it-price').value=p;
   if(it.origins&&it.origins[0])tr.querySelector('.it-origin').value=it.origins[0];
-  tr.querySelector('.it-tax').value=it.tax||10;
+  tr.querySelector('.it-tax').value=itemTax(it.name);
   box.remove(); calcTotals();
   tr.querySelector('.it-qty').focus();
 }
@@ -1448,7 +1475,7 @@ function readItems(){
     const origin=tr.querySelector('.it-origin').value.trim();
     const price=parseFloat(tr.querySelector('.it-price').value)||0;
     const disc=parseFloat(tr.querySelector('.it-disc').value)||0;
-    const tax=parseInt(tr.querySelector('.it-tax').value,10)||10;
+    const tax=parseInt(tr.querySelector('.it-tax').value,10)||8;
     const total=Math.floor(qty*price-disc);
     return {tr,qty,name,origin,price,disc,tax,total};
   });
@@ -1514,7 +1541,7 @@ function resetForm(){
   ordToDelivery=[];
   document.getElementById('nvOrder').style.display='none';
   document.getElementById('nvItems').innerHTML='';
-  document.getElementById('nvShip').value='';
+  document.getElementById('nvShip').value='';shipAuto=false;document.getElementById('nvShipNote').textContent='';
   document.getElementById('nvGyomu').value='';
   document.getElementById('nvPay').value='';
   document.getElementById('nvDate').value=todayStr();
@@ -1597,7 +1624,7 @@ function onEditNameInput(inp){
     const lp=latestPrice(it.name,cid);
     return `<div class="suggest-item" data-i="${i}" onmousedown="pickEditSuggest(this)">
       <span class="snm">${esc(it.name)}</span>
-      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${it.tax}%</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${itemTax(it.name)}%</span>
     </div>`;}).join('');
   box._hits=hits;
 }
@@ -1608,7 +1635,7 @@ function pickEditSuggest(el){
   const p=latestPrice(it.name,document.getElementById('emClient').dataset.cid)||it.price_avg;
   if(p)tr.querySelector('.em-price').value=p;
   if(it.origins&&it.origins[0])tr.querySelector('.em-origin').value=it.origins[0];
-  tr.querySelector('.em-tax').value=it.tax||8;
+  tr.querySelector('.em-tax').value=itemTax(it.name);
   box.remove();calcEditTotals();
 }
 
@@ -3251,7 +3278,7 @@ function onQtNameInput(inp){
     const lp=latestPrice(it.name,cid);
     return `<div class="suggest-item" data-i="${i}" onmousedown="pickQtSuggest(this)">
       <span class="snm">${esc(it.name)}</span>
-      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${it.tax}%</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${itemTax(it.name)}%</span>
     </div>`;}).join('');
   box._hits=hits; curSuggestIdx=-1;
 }
@@ -3262,7 +3289,7 @@ function pickQtSuggest(el){
   const p=latestPrice(it.name,qtCid())||it.price_avg;
   if(p)tr.querySelector('.q-price').value=p;
   if(it.origins&&it.origins[0])tr.querySelector('.q-origin').value=it.origins[0];
-  tr.querySelector('.q-tax').value=it.tax||8;
+  tr.querySelector('.q-tax').value=itemTax(it.name);
   box.remove(); calcQtTotals();
   tr.querySelector('.q-qty').focus();
 }
@@ -3281,7 +3308,7 @@ function readQtItems(){
     const price=parseFloat(tr.querySelector('.q-price').value)||0;
     return {tr,qty,unit:tr.querySelector('.q-unit').value.trim(),name:tr.querySelector('.q-name').value.trim(),
       origin:tr.querySelector('.q-origin').value.trim(),price,
-      tax:parseInt(tr.querySelector('.q-tax').value,10)||10,total:Math.floor(qty*price)};
+      tax:parseInt(tr.querySelector('.q-tax').value,10)||8,total:Math.floor(qty*price)};
   });
 }
 function quoteTotals(items,ship){
@@ -3420,7 +3447,7 @@ function quoteToDelivery(){
   onClientChange();
   document.getElementById('nvItems').innerHTML='';
   rows.forEach(r=>addItemRow({qty:r.qty,name:r.name,origin:r.origin,price:r.price,disc:'',tax:r.tax}));
-  document.getElementById('nvShip').value=document.getElementById('qtShip').value||'';
+  document.getElementById('nvShip').value=document.getElementById('qtShip').value||'';shipAuto=false;document.getElementById('nvShipNote').textContent='';
   document.getElementById('nvDate').value=todayStr();
   calcTotals();
   showPage('new');
@@ -3828,13 +3855,13 @@ function orderToDelivery(key){
   if(readItems().some(r=>r.name)&&!confirm('「納品書を作る」の入力中の内容を、この発注の内容で置き換えます。よろしいですか？'))return;
   resetForm();
   document.getElementById('nvClient').value=o.client;onClientChange();
-  if(o.store)document.getElementById('nvStore').value=o.store;
+  if(o.store){document.getElementById('nvStore').value=o.store;autoShip();}
   document.getElementById('nvDate').value=o.date;
   document.getElementById('nvItems').innerHTML='';
   (o.items||[]).forEach(i=>{
     const name=ordItemName(i.name,o.client),it=S.items.find(x=>x&&x.name===name)||{};
     // 納品書の数量はkgなどの実数。尾・本・枚の数は入れず、量った数を入れてもらう
-    addItemRow({qty:/^(kg|パック|箱|個|ケース|袋)$/.test(i.unit)?i.qty:'',name,origin:String((it.origins||[])[0]||'').replace(/[(（]\d+尾[)）]$/,''),price:latestPrice(name,o.client)||'',disc:'',tax:it.tax||8});
+    addItemRow({qty:/^(kg|パック|箱|個|ケース|袋)$/.test(i.unit)?i.qty:'',name,origin:String((it.origins||[])[0]||'').replace(/[(（]\d+尾[)）]$/,''),price:latestPrice(name,o.client)||'',disc:'',tax:itemTax(name)});
   });
   ordToDelivery=o.keys;
   const b=document.getElementById('nvOrder');b.style.display='';
