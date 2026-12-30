@@ -1,0 +1,3865 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FishHack 納品管理</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<style>
+/* ===== FishHack : 生鮮魚卸の帳場 =====
+   主題=大洗漁港の鮮魚卸。土台は水と氷の藍、伝票は和帳の白。
+   高級SaaSカード風の均一な角丸は避け、帳簿の罫線と余白で情報を仕切る。 */
+:root{
+  --ink:#0d1b2a;          /* 深い藍墨=文字 */
+  --sea:#12395e;          /* 港の藍 */
+  --sea-lit:#1c5c93;      /* 明るい水面 */
+  --tide:#2e8bc0;         /* 潮の青 */
+  --foam:#eaf2f6;         /* 波の泡=淡い背景 */
+  --paper:#fbfcfd;        /* 伝票の紙 */
+  --line:#c9d6de;         /* 罫線 */
+  --line-strong:#94a9b6;
+  --rust:#b5502e;         /* 鮪の朱=強調/警告 */
+  --kelp:#2f6b4f;         /* 昆布の緑=正常/入金済 */
+  --gold:#a97b1f;         /* 相場の琥珀 */
+  --muted:#5a6b78;
+  --shadow:0 1px 0 rgba(13,27,42,.04);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{font-size:15px}
+body{
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic Medium","Segoe UI",system-ui,sans-serif;
+  background:var(--foam);color:var(--ink);
+  line-height:1.6;-webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:14px}
+
+/* ===== ヘッダー：港の帳場の看板 ===== */
+header{
+  background:linear-gradient(180deg,var(--ink),var(--sea));
+  color:#fff;position:sticky;top:0;z-index:50;
+  box-shadow:0 2px 10px rgba(13,27,42,.18);
+}
+.hd-top{display:flex;align-items:center;gap:14px;padding:12px 20px;max-width:1280px;margin:0 auto}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand b{font-size:20px;font-weight:800;letter-spacing:.06em}
+.brand span{font-size:11px;color:#9fc3dd;letter-spacing:.14em}
+.hd-status{margin-left:auto;font-size:12px;color:#9fc3dd;display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:#5a6b78}
+.dot.on{background:#5cd69a;box-shadow:0 0 6px #5cd69a}
+.tabs{display:flex;gap:2px;padding:0 20px;max-width:1280px;margin:0 auto;overflow-x:auto}
+.tab{
+  background:none;border:none;color:#9fc3dd;padding:11px 18px;font-size:14px;font-weight:600;
+  border-bottom:3px solid transparent;white-space:nowrap;transition:color .12s
+}
+.tab:hover{color:#fff}
+.tab.on{color:#fff;border-bottom-color:var(--tide)}
+
+/* ===== レイアウト ===== */
+.wrap{max-width:1280px;margin:0 auto;padding:22px 20px 80px}
+.page{display:none}
+.page.on{display:block}
+.page-hd{display:flex;align-items:flex-end;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.page-hd h1{font-size:22px;font-weight:800;letter-spacing:.02em}
+.page-hd .sub{color:var(--muted);font-size:13px;padding-bottom:2px}
+.page-hd .sp{margin-left:auto}
+
+/* ===== 帳票パネル：カードではなく「紙の伝票」 ===== */
+.slip{
+  background:var(--paper);border:1px solid var(--line);border-radius:8px;
+  box-shadow:var(--shadow);overflow:hidden
+}
+.slip+.slip{margin-top:16px}
+.slip-hd{
+  padding:12px 16px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:10px;background:#f4f8fa
+}
+.slip-hd h2{font-size:15px;font-weight:700;letter-spacing:.03em}
+.slip-hd .sp{margin-left:auto}
+.slip-bd{padding:16px}
+
+/* ===== ボタン ===== */
+.btn{
+  border:1px solid var(--line-strong);background:#fff;color:var(--ink);
+  padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;transition:all .12s
+}
+.btn:hover{border-color:var(--sea-lit);background:#f0f7fb}
+.btn-primary{background:var(--sea-lit);border-color:var(--sea-lit);color:#fff}
+.btn-primary:hover{background:var(--sea);border-color:var(--sea)}
+.btn-rust{background:var(--rust);border-color:var(--rust);color:#fff}
+.btn-rust:hover{filter:brightness(.92)}
+.btn-ghost{border-color:transparent;background:transparent;color:var(--sea-lit)}
+.btn-ghost:hover{background:#eef5f9}
+.btn-sm{padding:5px 11px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* ===== フォーム ===== */
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;font-weight:600;color:var(--muted)}
+.field input,.field select,.field textarea{
+  border:1px solid var(--line);border-radius:6px;padding:8px 11px;background:#fff;color:var(--ink);outline:none
+}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--tide);box-shadow:0 0 0 3px rgba(46,139,192,.13)}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:1fr 1fr 1fr}
+.g4{grid-template-columns:repeat(4,1fr)}
+
+/* ===== 品目入力テーブル ===== */
+.itbl{width:100%;border-collapse:collapse}
+.itbl th{
+  text-align:left;font-size:11px;font-weight:700;color:var(--muted);
+  padding:6px 8px;border-bottom:2px solid var(--line-strong);letter-spacing:.02em
+}
+.itbl td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.itbl input,.itbl select{width:100%;border:1px solid transparent;background:transparent;padding:6px 7px;border-radius:5px}
+/* number入力のスピナー矢印を控えめにして数字の表示領域を確保 */
+.itbl input[type=number]{padding-right:4px}
+.itbl input[type=number]::-webkit-outer-spin-button,
+.itbl input[type=number]::-webkit-inner-spin-button{opacity:.35;margin-left:2px}
+.itbl input:hover,.itbl select:hover{border-color:var(--line)}
+.itbl input:focus,.itbl select:focus{border-color:var(--tide);background:#fff}
+.itbl .num{text-align:right;font-variant-numeric:tabular-nums}
+.itbl .rowtotal{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;color:var(--sea)}
+.itbl .del{color:var(--muted);border:none;background:none;font-size:17px;line-height:1;padding:2px 6px}
+.itbl .del:hover{color:var(--rust)}
+.suggest-wrap{position:relative}
+.suggest{
+  position:absolute;top:100%;left:0;right:0;z-index:20;background:#fff;
+  border:1px solid var(--line-strong);border-radius:6px;box-shadow:0 6px 20px rgba(13,27,42,.16);
+  max-height:240px;overflow-y:auto;margin-top:2px
+}
+.suggest-item{padding:8px 11px;font-size:13px;border-bottom:1px solid var(--foam);display:flex;gap:10px;align-items:baseline}
+.suggest-item:hover,.suggest-item.sel{background:#eef5f9}
+.suggest-item .snm{font-weight:600}
+.suggest-item .smeta{color:var(--muted);font-size:11px;margin-left:auto;white-space:nowrap}
+
+/* ===== 合計欄 ===== */
+.totals{margin-top:14px;border-top:2px solid var(--line-strong);padding-top:12px;display:flex;justify-content:flex-end}
+.totals-box{width:min(320px,100%);display:flex;flex-direction:column;gap:6px}
+.trow{display:flex;justify-content:space-between;font-size:14px}
+.trow .v{font-variant-numeric:tabular-nums}
+.trow.grand{font-size:20px;font-weight:800;color:var(--sea);border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+
+/* ===== 一覧テーブル ===== */
+.list{width:100%;border-collapse:collapse;font-size:13px}
+.list th{text-align:left;padding:9px 12px;background:#f4f8fa;border-bottom:2px solid var(--line-strong);font-size:11px;color:var(--muted);font-weight:700;position:sticky;top:0}
+.list td{padding:9px 12px;border-bottom:1px solid var(--line)}
+.list tr:hover td{background:#f7fbfd}
+.list .num{text-align:right;font-variant-numeric:tabular-nums}
+.list .denpyo{font-family:"SFMono-Regular",Consolas,monospace;font-size:12px;color:var(--sea-lit);font-weight:600}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700}
+.tag-8{background:#fdf0e9;color:var(--rust)}
+.tag-10{background:#e9f0f4;color:var(--sea-lit)}
+.tag-paid{background:#e6f2ec;color:var(--kelp)}
+.tag-unpaid{background:#fdf0e9;color:var(--rust)}
+
+/* ===== 統計 ===== */
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.stat .k{font-size:12px;color:var(--muted);font-weight:600}
+.stat .v{font-size:26px;font-weight:800;color:var(--sea);font-variant-numeric:tabular-nums;line-height:1.2;margin-top:2px}
+.stat .v small{font-size:14px;color:var(--muted);font-weight:600}
+
+/* ===== 相場スパークライン ===== */
+.spark{height:32px;display:block}
+
+/* ===== モーダル ===== */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(13,27,42,.5);z-index:100;align-items:flex-start;justify-content:center;padding:30px 16px;overflow-y:auto}
+.modal-bg.on{display:flex}
+.modal{background:var(--paper);border-radius:10px;width:min(880px,100%);box-shadow:0 20px 60px rgba(13,27,42,.35)}
+.modal-hd{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.modal-hd h2{font-size:17px;font-weight:800}
+.modal-hd .x{margin-left:auto;border:none;background:none;font-size:22px;color:var(--muted);line-height:1}
+.modal-hd .x:hover{color:var(--rust)}
+.modal-bd{padding:20px;max-height:70vh;overflow-y:auto}
+
+/* ===== トースト ===== */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:var(--ink);color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;font-weight:600;box-shadow:0 6px 24px rgba(13,27,42,.3);animation:tin .3s}
+.toast.ok{background:var(--kelp)}
+.toast.err{background:var(--rust)}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ===== 空状態 ===== */
+.empty{text-align:center;padding:48px 20px;color:var(--muted)}
+.empty .big{font-size:40px;margin-bottom:10px;opacity:.5}
+.empty .msg{font-size:15px;font-weight:600;margin-bottom:4px;color:var(--ink)}
+.empty .hint{font-size:13px}
+
+.muted{color:var(--muted)}
+.right{text-align:right}
+.nowrap{white-space:nowrap}
+.mono{font-variant-numeric:tabular-nums}
+
+@media(max-width:760px){
+  .g2,.g3,.g4,.flt{grid-template-columns:minmax(0,1fr)!important}
+  .g4>.field{grid-column:auto!important}
+  .field input,.field select,.field textarea{font-size:16px;min-width:0} /* 16px未満だとiPhoneが勝手に拡大する */
+  .hd-top{flex-wrap:wrap}
+  #toast{width:max-content;max-width:calc(100vw - 32px)}
+  #listTbl td,#invTbl td,#billTbl td,#clientsTbl td,#qtTbl td,.list th{white-space:nowrap}
+  #listTbl td.muted,#qtTbl td.muted{max-width:150px!important}
+  .itbl th{width:auto!important}
+  /* 品目の入力表は、1品を1つの枠にして品名から縦に並べる（横に詰めると品名と数字が見えないため） */
+  .it-a thead,.it-q thead,.it-b thead{display:none}
+  .it-a,.it-q,.it-b,.it-a tbody,.it-q tbody,.it-b tbody{display:block}
+  .it-a tr,.it-q tr,.it-b tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 40px;gap:8px;padding:12px 0;border-bottom:2px solid var(--line)}
+  .it-a td,.it-q td,.it-b td{padding:0;border:none;min-width:0}
+  .it-a td[colspan],.it-b td[colspan]{grid-column:1/-1}
+  .it-a td::before,.it-q td::before,.it-b td::before{display:block;font-size:11px;font-weight:600;color:var(--muted);text-align:left;line-height:1.5}
+  .it-a input,.it-q input,.it-b input,.it-a select,.it-q select,.it-b select{font-size:16px!important;border-color:var(--line);background:#fff;padding:8px 6px;min-height:42px}
+  .it-a .rowtotal,.it-q .rowtotal{font-size:16px}
+  .it-a td:nth-child(8),.it-q td:nth-child(8),.it-b td:nth-child(8){grid-area:1/4;align-self:end}
+  .it-a td:nth-child(8) .del,.it-q td:nth-child(8) .del,.it-b td:nth-child(8) .del{width:40px;height:42px;font-size:22px}
+  .it-a td:nth-child(2),.it-q td:nth-child(3),.it-b td:nth-child(3){grid-area:1/1/2/4}
+  .it-a td:nth-child(2)::before,.it-q td:nth-child(3)::before,.it-b td:nth-child(3)::before{content:'品名'}
+  .it-a td:nth-child(1){grid-area:2/1}.it-a td:nth-child(1)::before{content:'数量'}
+  .it-a td:nth-child(4){grid-area:2/2}.it-a td:nth-child(4)::before{content:'単価'}
+  .it-a td:nth-child(7){grid-area:2/3/3/5}.it-a td:nth-child(7)::before{content:'金額';text-align:right}
+  .it-a td:nth-child(3){grid-area:3/1}.it-a td:nth-child(3)::before{content:'産地'}
+  .it-a td:nth-child(5){grid-area:3/2}.it-a td:nth-child(5)::before{content:'割引'}
+  .it-a td:nth-child(6){grid-area:3/3/4/5}.it-a td:nth-child(6)::before{content:'税'}
+  .it-q td:nth-child(1){grid-area:2/1}.it-q td:nth-child(1)::before{content:'数量'}
+  .it-q td:nth-child(2){grid-area:2/2}.it-q td:nth-child(2)::before{content:'単位'}
+  .it-q td:nth-child(5){grid-area:2/3/3/5}.it-q td:nth-child(5)::before{content:'単価'}
+  .it-q td:nth-child(4){grid-area:3/1}.it-q td:nth-child(4)::before{content:'産地'}
+  .it-q td:nth-child(6){grid-area:3/2}.it-q td:nth-child(6)::before{content:'税'}
+  .it-q td:nth-child(7){grid-area:3/3/4/5}.it-q td:nth-child(7)::before{content:'金額';text-align:right}
+  .it-b td:nth-child(1):not([colspan]){grid-area:2/1/3/3}.it-b td:nth-child(1):not([colspan])::before{content:'日付'}
+  .it-b td:nth-child(2){grid-area:2/3/3/5}.it-b td:nth-child(2)::before{content:'伝票'}
+  .it-b td:nth-child(4){grid-area:3/1}.it-b td:nth-child(4)::before{content:'数量'}
+  .it-b td:nth-child(5){grid-area:3/2}.it-b td:nth-child(5)::before{content:'単価'}
+  .it-b td:nth-child(6){grid-area:3/3/4/5}.it-b td:nth-child(6)::before{content:'税'}
+  .it-b td:nth-child(7){grid-area:4/1/5/5}.it-b td:nth-child(7)::before{content:'金額（税抜）'}
+}
+
+/* ===== 店舗（チェーン店舗）機能 ===== */
+.store-badge{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#e9f0f4;color:var(--sea-lit);margin-left:4px}
+.inv-store-row td{background:#f4f8fa;font-weight:700;color:var(--sea)}
+.inv-store-sub td{border-top:1px solid var(--line-strong)}
+/* 品名は日本語入力、数値欄は英数入力のヒント（対応ブラウザのみ有効） */
+.it-name,.em-name,.ie-name{ime-mode:active}
+.itbl input[type=number],#nvItems input[type=number],#emItems input[type=number]{ime-mode:disabled}
+
+/* ===== 発注カレンダー ===== */
+.cal-wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.cal-wrap .slip+.slip{margin-top:0}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-dow{padding:7px 0;text-align:center;font-size:12px;font-weight:700;color:var(--muted);background:#f4f8fa;border-bottom:2px solid var(--line-strong)}
+.cal-dow.sun,.cal-day.sun .n{color:var(--rust)}
+.cal-dow.sat,.cal-day.sat .n{color:var(--sea-lit)}
+.cal-day{min-height:104px;padding:6px;border:none;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:#fff;color:var(--ink);text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0}
+.cal-day:nth-child(7n){border-right:none}
+.cal-day:hover{background:#f7fbfd}
+.cal-day.out{background:#f4f8fa}.cal-day.out .n{opacity:.45}
+.cal-day.sel{box-shadow:inset 0 0 0 2px var(--tide)}
+.cal-day:focus-visible{outline:3px solid var(--tide);outline-offset:-3px}
+.cal-day .n{font-size:14px;font-weight:700;line-height:24px;font-variant-numeric:tabular-nums}
+.cal-day.today .n{background:var(--sea);color:#fff;border-radius:12px;min-width:24px;padding:0 6px;text-align:center;align-self:flex-start}
+.ochip{font-size:12px;line-height:1.35;font-weight:600;padding:3px 6px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#e3eef6;color:var(--sea)}
+.ochip.new{background:#fbf1dc;color:#75530f;outline:1px dashed var(--gold);outline-offset:-1px}
+.ochip.done{background:#e6f2ec;color:#255740}
+.ochip.arrive{background:#eef1f3;color:#4a5a66}
+.oship{font-size:13px;font-weight:700;color:var(--rust);margin-bottom:8px}
+.ojoin{font-size:13px;color:var(--muted);margin-bottom:4px}
+.cal-more{font-size:11px;color:var(--muted)}
+.cal-count{display:none}
+.cal-legend{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px}
+.oitem{padding:14px 16px;border-bottom:1px solid var(--line)}
+.oitem:last-child{border-bottom:none}
+.oitem-hd{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.oitem-hd b{font-size:16px}
+.oitem-hd .ochip{margin-left:auto}
+.olines{width:100%;border-collapse:collapse}
+.olines td{padding:5px 0;font-size:15px;border-bottom:1px dotted var(--line)}
+.olines td:last-child{text-align:right;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:12px}
+.omemo{font-size:13px;color:var(--muted);margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.oact{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.oinbox{border-color:var(--gold);margin-bottom:16px}
+.oinbox .slip-hd{background:#fbf1dc}
+.oinbox-row{display:flex;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.oinbox-row:last-child{border-bottom:none}
+.oinbox-row .tx{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.oline-src{background:#f4f8fa;border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:14px}
+.otbl{width:100%;border-collapse:collapse}
+.otbl th{text-align:left;font-size:12px;color:var(--muted);padding:4px 6px}
+.otbl td{padding:4px 6px}
+.otbl input{width:100%;border:1px solid var(--line);border-radius:6px;padding:9px 10px;font-size:16px;background:#fff;color:var(--ink)}
+.otbl input:focus{border-color:var(--tide);outline:none;box-shadow:0 0 0 3px rgba(46,139,192,.13)}
+@media(max-width:980px){.cal-wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .cal-day{min-height:58px;padding:3px;align-items:center}
+  .cal-day.today .n{align-self:center}
+  .cal-day .ochip,.cal-more{display:none}
+  .cal-count{display:block;font-size:12px;font-weight:700;border-radius:10px;min-width:22px;padding:0 6px;text-align:center;background:#e3eef6;color:var(--sea)}
+  .cal-count.new{background:#fbf1dc;color:#75530f}.cal-count.done{background:#e6f2ec;color:#255740}
+  .oinbox-row{flex-wrap:wrap}.oinbox-row .tx{flex-basis:100%}
+  /* 発注の品目も、1段目に品名、2段目に数量と単位 */
+  .otbl thead{display:none}.otbl,.otbl tbody{display:block}
+  .otbl tr{display:grid;grid-template-columns:1fr 1fr 44px;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .otbl td{padding:0;min-width:0}
+  .otbl td:nth-child(1){grid-area:1/1/2/3}.otbl td:nth-child(4){grid-area:1/3;align-self:end}
+  .otbl td:nth-child(4) .btn{width:44px;height:44px;padding:0;font-size:20px}
+  .otbl td:nth-child(1)::before,.otbl td:nth-child(2)::before,.otbl td:nth-child(3)::before{content:'品名';display:block;font-size:11px;font-weight:600;color:var(--muted)}
+  .otbl td:nth-child(2)::before{content:'数量'}.otbl td:nth-child(3)::before{content:'単位'}
+}
+</style>
+</head>
+<body>
+
+<!-- 合言葉ロック画面 -->
+<div id="lockScreen" style="position:fixed;inset:0;z-index:1000;background:linear-gradient(160deg,#0d1b2a,#12395e);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="background:#fbfcfd;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);width:min(380px,100%);padding:32px 28px;text-align:center">
+    <div style="font-size:30px;margin-bottom:8px">🐟</div>
+    <div style="font-size:20px;font-weight:800;letter-spacing:.06em;color:#12395e">FishHack</div>
+    <div style="font-size:12px;color:#5a6b78;margin:4px 0 22px">大洗漁港 鮮魚卸 納品管理</div>
+    <div id="lockMsg" style="font-size:14px;color:#33434f;line-height:1.7;margin-bottom:16px">Googleアカウントでログインしてください</div>
+    <button id="lockBtn" onclick="fhSignIn()"
+      style="width:100%;min-height:46px;padding:11px;background:#1c5c93;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer">Googleでログイン</button>
+    <button id="lockOut" onclick="firebase.auth().signOut()"
+      style="display:none;width:100%;min-height:44px;margin-top:10px;background:none;border:1px solid #c9d6de;color:#33434f;border-radius:8px;font-size:14px;cursor:pointer">別のアカウントでログインする</button>
+  </div>
+</div>
+
+<header>
+  <div class="hd-top">
+    <div class="brand"><b>FishHack</b><span>大洗漁港 鮮魚卸 納品管理</span></div>
+    <div class="hd-status"><span class="dot" id="connDot"></span><span id="connTxt">接続中…</span>
+      <button onclick="lockAgain()" title="ログアウトする" style="margin-left:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#cfe3f0;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer">ログアウト</button>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button class="tab on" data-p="new">納品書を作る</button>
+    <button class="tab" data-p="cal">発注カレンダー</button>
+    <button class="tab" data-p="quote">見積</button>
+    <button class="tab" data-p="list">納品履歴</button>
+    <button class="tab" data-p="invoice">請求</button>
+    <button class="tab" data-p="bill">請求書を作る</button>
+    <button class="tab" data-p="items">品目マスタ</button>
+    <button class="tab" data-p="clients">取引先</button>
+    <button class="tab" data-p="board">相場</button>
+    <button class="tab" data-p="dash">集計</button>
+  </nav>
+</header>
+
+<div class="wrap">
+
+  <!-- ===== 納品書を作る ===== -->
+  <div class="page on" id="page-new">
+    <div class="page-hd">
+      <h1>納品書を作る</h1>
+      <div class="sub">品名を打つと過去実績から単価と産地が出ます</div>
+    </div>
+    <div class="oline-src" id="nvOrder" style="display:none"></div>
+    <div class="slip">
+      <div class="slip-hd">
+        <h2>伝票情報</h2>
+        <div class="sp"></div>
+        <span class="denpyo" id="nvDenpyo">—</span>
+      </div>
+      <div class="slip-bd">
+        <div class="grid g4">
+          <div class="field">
+            <label>取引先</label>
+            <select id="nvClient" onchange="shipHand=false;onClientChange()"></select>
+          </div>
+          <div class="field" id="nvStoreField" style="display:none">
+            <label>店舗 <span style="color:var(--rust)">*</span></label>
+            <select id="nvStore" onchange="shipHand=false;autoShip()"><option value="">— 店舗を選択 —</option></select>
+          </div>
+          <div class="field">
+            <label>納品日</label>
+            <input type="date" id="nvDate">
+          </div>
+          <div class="field">
+            <label>業務区分</label>
+            <input type="text" id="nvGyomu" list="gyomuList" placeholder="鮮魚出荷">
+            <datalist id="gyomuList">
+              <option value="鮮魚出荷"><option value="鮮魚出荷（加工）"><option value="サンプル出荷">
+            </datalist>
+          </div>
+          <div class="field">
+            <label>支払方法</label>
+            <input type="text" id="nvPay" list="payList" placeholder="請求書にて">
+            <datalist id="qtUnitList"><option value="kg"><option value="尾"><option value="本"><option value="枚"><option value="箱"><option value="パック"><option value="式"></datalist>
+            <datalist id="payList">
+              <option value="請求書にて"><option value="現金"><option value="振込">
+            </datalist>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2>品目</h2><div class="sp"></div>
+        <button class="btn btn-sm" onclick="addItemRow()">＋ 行を追加</button>
+      </div>
+      <div class="slip-bd">
+        <table class="itbl it-a">
+          <thead>
+            <tr>
+              <th style="width:90px">数量</th>
+              <th>品名</th>
+              <th style="width:150px">産地</th>
+              <th style="width:110px">単価</th>
+              <th style="width:80px">割引</th>
+              <th style="width:70px">税</th>
+              <th style="width:110px">金額</th>
+              <th style="width:34px"></th>
+            </tr>
+          </thead>
+          <tbody id="nvItems"></tbody>
+        </table>
+
+        <div class="grid g2" style="margin-top:14px;max-width:520px">
+          <div class="field">
+            <label>配送料（税抜・任意）</label>
+            <input type="number" id="nvShip" class="num" placeholder="0" oninput="shipInput()">
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="setShip()">2,332円を入れる</button>
+            <div class="muted" id="nvShipNote" style="font-size:12px;margin-top:4px"></div>
+          </div>
+        </div>
+
+        <div class="totals">
+          <div class="totals-box">
+            <div class="trow"><span>小計（税抜）</span><span class="v" id="tSub">¥0</span></div>
+            <div class="trow"><span>消費税 8%</span><span class="v" id="tTax8">¥0</span></div>
+            <div class="trow"><span>消費税 10%</span><span class="v" id="tTax10">¥0</span></div>
+            <div class="trow"><span>配送料</span><span class="v" id="tShip">¥0</span></div>
+            <div class="trow grand"><span>合計</span><span class="v" id="tGrand">¥0</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="saveDelivery()">納品を保存</button>
+      <button class="btn" onclick="printDelivery()">PDF / 印刷</button>
+      <button class="btn btn-ghost" onclick="resetForm()">入力をクリア</button>
+    </div>
+  </div>
+
+  <!-- ===== 発注カレンダー ===== -->
+  <div class="page" id="page-cal">
+    <div class="page-hd">
+      <h1>発注カレンダー</h1>
+      <div class="sub">納品日ごとに、受けた発注を並べます</div>
+      <div class="sp"></div>
+      <button class="btn btn-primary" onclick="openOrder()">＋ 発注を入れる</button>
+    </div>
+    <div class="slip oinbox" id="ordInbox" style="display:none">
+      <div class="slip-hd"><h2 id="ordInboxTitle">LINEから届いた発注</h2></div>
+      <div id="ordInboxBody"></div>
+    </div>
+    <div class="cal-wrap">
+      <div class="slip">
+        <div class="slip-hd">
+          <button class="btn btn-sm" onclick="calMove(-1)" aria-label="前の月">‹</button>
+          <h2 id="calTitle" style="min-width:104px;text-align:center"></h2>
+          <button class="btn btn-sm" onclick="calMove(1)" aria-label="次の月">›</button>
+          <div class="sp"></div>
+          <button class="btn btn-sm" onclick="calPick(todayStr())">今日</button>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-legend"><span class="ochip new">確認待ち</span><span class="ochip">発注受付</span><span class="ochip done">納品書済</span></div>
+      </div>
+      <div class="slip">
+        <div class="slip-hd"><h2 id="calDayTitle"></h2><div class="sp"></div>
+          <button class="btn btn-sm" onclick="openOrder()">＋ 発注</button></div>
+        <div id="calDayBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 見積 ===== -->
+  <div class="page" id="page-quote">
+    <div class="page-hd">
+      <h1>見積</h1>
+      <div class="sub">見積書を作って保存・印刷。受注したら納品書へそのまま転記できます</div>
+    </div>
+    <div class="slip">
+      <div class="slip-hd">
+        <h2 id="qtHd">見積情報（新規）</h2>
+        <div class="sp"></div>
+        <span class="denpyo" id="qtNo">—</span>
+      </div>
+      <div class="slip-bd">
+        <div class="grid g4">
+          <div class="field">
+            <label>宛先</label>
+            <select id="qtClient" onchange="onQtClientChange()"></select>
+          </div>
+          <div class="field" id="qtNameField" style="display:none">
+            <label>宛先名（新規先） <span style="color:var(--rust)">*</span></label>
+            <input type="text" id="qtName" placeholder="例：〇〇レストラン">
+          </div>
+          <div class="field">
+            <label>見積日</label>
+            <input type="date" id="qtDate" onchange="onQtDateChange()">
+          </div>
+          <div class="field">
+            <label>有効期限</label>
+            <input type="date" id="qtExpire">
+          </div>
+          <div class="field">
+            <label>状態</label>
+            <select id="qtStatus">
+              <option value="作成">作成</option><option value="提出済">提出済</option>
+              <option value="受注">受注</option><option value="失注">失注</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid g2" style="margin-top:12px">
+          <div class="field">
+            <label>件名</label>
+            <input type="text" id="qtSubject" placeholder="例：鮮魚お取引のお見積り">
+          </div>
+          <div class="field">
+            <label>受渡条件・納品予定</label>
+            <input type="text" id="qtTerms" placeholder="例：ご注文翌日発送／冷蔵便">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2>品目</h2><div class="sp"></div>
+        <button class="btn btn-sm" onclick="addQtRow()">＋ 行を追加</button>
+      </div>
+      <div class="slip-bd">
+        <table class="itbl it-q">
+          <thead>
+            <tr>
+              <th style="width:90px">数量</th>
+              <th style="width:70px">単位</th>
+              <th>品名</th>
+              <th style="width:150px">産地</th>
+              <th style="width:110px">単価</th>
+              <th style="width:70px">税</th>
+              <th style="width:110px">金額</th>
+              <th style="width:34px"></th>
+            </tr>
+          </thead>
+          <tbody id="qtItems"></tbody>
+        </table>
+        <div class="grid g2" style="margin-top:14px">
+          <div class="field">
+            <label>配送料（税抜・任意）</label>
+            <input type="number" id="qtShip" class="num" placeholder="0" oninput="calcQtTotals()">
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="document.getElementById('qtShip').value=SHIP_DEFAULT;calcQtTotals()">2,332円を入れる</button>
+          </div>
+          <div class="field">
+            <label>備考（見積書に印字）</label>
+            <input type="text" id="qtNote">
+          </div>
+        </div>
+        <div class="totals">
+          <div class="totals-box">
+            <div class="trow"><span>小計（税抜）</span><span class="v" id="qSub">¥0</span></div>
+            <div class="trow"><span>消費税 8%</span><span class="v" id="qTax8">¥0</span></div>
+            <div class="trow"><span>消費税 10%</span><span class="v" id="qTax10">¥0</span></div>
+            <div class="trow"><span>配送料</span><span class="v" id="qShipV">¥0</span></div>
+            <div class="trow grand"><span>合計</span><span class="v" id="qGrand">¥0</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="saveQuote()">見積を保存</button>
+      <button class="btn" onclick="printQuote()">PDF / 印刷</button>
+      <button class="btn" onclick="quoteToDelivery()">納品書へ転記</button>
+      <button class="btn btn-ghost" onclick="resetQuote()">新しい見積</button>
+      <button class="btn btn-ghost" id="qtDelBtn" style="display:none;color:var(--rust)" onclick="deleteQuote()">この見積を削除</button>
+    </div>
+
+    <div class="page-hd" style="margin-top:28px">
+      <h1 style="font-size:20px">保存した見積</h1>
+      <div class="sub" id="qtCount">—</div>
+      <div class="sp"></div>
+      <div class="field"><input type="search" id="qtSearch" placeholder="宛先・品名・番号…" oninput="renderQuotes()"></div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="qtTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 納品履歴 ===== -->
+  <div class="page" id="page-list">
+    <div class="page-hd">
+      <h1>納品履歴</h1>
+      <div class="sub" id="listCount">—</div>
+    </div>
+    <div class="slip" style="margin-bottom:14px">
+      <div class="slip-bd" style="padding:14px 16px">
+        <div class="grid flt" style="grid-template-columns:1.4fr 1fr 1fr 1.2fr auto;gap:12px;align-items:end">
+          <div class="field">
+            <label>フリーワード（取引先・品名・伝票番号）</label>
+            <input type="search" id="listKeyword" placeholder="キーワード…" oninput="renderList()">
+          </div>
+          <div class="field">
+            <label>取引先</label>
+            <select id="listClient" onchange="renderList()"><option value="">全取引先</option></select>
+          </div>
+          <div class="field">
+            <label>品名を含む</label>
+            <input type="search" id="listItemName" placeholder="例：マグロ" oninput="renderList()">
+          </div>
+          <div class="field">
+            <label>納品日の期間</label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="date" id="listFrom" onchange="renderList()" style="flex:1">
+              <span class="muted">〜</span>
+              <input type="date" id="listTo" onchange="renderList()" style="flex:1">
+            </div>
+          </div>
+          <div class="field">
+            <button class="btn btn-sm" onclick="clearListFilters()">クリア</button>
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-ghost" onclick="setListRange('thisMonth')">今月</button>
+          <button class="btn btn-sm btn-ghost" onclick="setListRange('lastMonth')">先月</button>
+          <button class="btn btn-sm btn-ghost" onclick="setListRange('thisFy')">今年度</button>
+          <button class="btn btn-sm btn-ghost" onclick="setListRange('all')">全期間</button>
+        </div>
+      </div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="listTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 請求 ===== -->
+  <div class="page" id="page-invoice">
+    <div class="page-hd">
+      <h1>請求</h1>
+      <div class="sub">暦月（1日〜末日）で締めて請求書を作成します</div>
+    </div>
+    <div class="slip" style="margin-bottom:14px">
+      <div class="slip-bd" style="padding:14px 16px">
+        <div class="grid flt" style="grid-template-columns:1fr 1.4fr 1fr;gap:12px;align-items:end">
+          <div class="field">
+            <label>請求月</label>
+            <input type="month" id="invMonth" onchange="renderInvoiceList()">
+          </div>
+          <div class="field">
+            <label>取引先</label>
+            <select id="invClient" onchange="renderInvoiceList()"><option value="">全取引先</option></select>
+          </div>
+          <div class="field">
+            <label>請求書の形式</label>
+            <select id="invFormat">
+              <option value="detail">明細型（品目を1行ずつ）</option>
+              <option value="summary">サマリ型（伝票ごとに1行）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="invTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 請求書を作る（売掛の請求） ===== -->
+  <div class="page" id="page-bill">
+    <div class="page-hd">
+      <h1>請求書を作る</h1>
+      <div class="sub">売掛を請求するときに使います。納品から取り込むことも、手で行を足すこともできます</div>
+    </div>
+    <div class="slip">
+      <div class="slip-hd">
+        <h2>請求情報</h2>
+        <div class="sp"></div>
+        <span class="denpyo" id="bvNo">—</span>
+      </div>
+      <div class="slip-bd">
+        <div class="grid g4">
+          <div class="field">
+            <label>取引先</label>
+            <select id="bvClient" onchange="onBillClientChange()"></select>
+          </div>
+          <div class="field" id="bvNameField" style="display:none">
+            <label>宛名（手入力） <span style="color:var(--rust)">*</span></label>
+            <input type="text" id="bvName" placeholder="例：株式会社〇〇">
+          </div>
+          <div class="field" id="bvStoreField" style="display:none">
+            <label>店舗</label>
+            <select id="bvStore" onchange="updateBillNoPreview()"></select>
+          </div>
+          <div class="field">
+            <label>請求日</label>
+            <input type="date" id="bvDate" onchange="updateBillNoPreview()">
+          </div>
+          <div class="field">
+            <label>お支払期限</label>
+            <input type="date" id="bvDue">
+          </div>
+          <div class="field" style="grid-column:span 2">
+            <label>件名（任意）</label>
+            <input type="text" id="bvSubject" placeholder="例：11月分 売掛金のご請求">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2>納品から取り込む</h2></div>
+      <div class="slip-bd">
+        <div class="grid g4" style="align-items:end">
+          <div class="field"><label>期間（から）</label><input type="date" id="bvFrom"></div>
+          <div class="field"><label>期間（まで）</label><input type="date" id="bvTo"></div>
+          <div class="field"><button class="btn" onclick="importBillFromDeliveries()">この期間の納品を取り込む</button></div>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:8px">選んだ取引先の、この期間の納品を明細に追加します。店舗を選んでいるときは、その店舗の納品だけを取り込みます。元の納品データは変わりません。</div>
+      </div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2>明細</h2><div class="sp"></div>
+        <button class="btn btn-sm" onclick="addBillRow()">＋ 行を追加</button>
+      </div>
+      <div class="slip-bd">
+        <table class="itbl it-b">
+          <thead><tr>
+            <th style="width:130px">日付</th><th style="width:96px">伝票</th><th>品名・内容</th>
+            <th style="width:84px">数量</th><th style="width:100px">単価</th><th style="width:84px">税</th>
+            <th style="width:110px">金額（税抜）</th><th style="width:34px"></th>
+          </tr></thead>
+          <tbody id="bvItems"></tbody>
+        </table>
+        <div class="field" style="margin-top:16px">
+          <label>備考（請求書に記載）</label>
+          <textarea id="bvNote" rows="2" placeholder="例：前回分の残額を含みます"></textarea>
+        </div>
+        <div class="totals" style="margin-top:12px">
+          <div class="totals-box">
+            <div class="trow"><span>8%対象 小計（税抜）</span><span class="v" id="bvBase8">¥0</span></div>
+            <div class="trow"><span>消費税 8%</span><span class="v" id="bvTax8">¥0</span></div>
+            <div class="trow"><span>10%対象 小計（税抜）</span><span class="v" id="bvBase10">¥0</span></div>
+            <div class="trow"><span>消費税 10%</span><span class="v" id="bvTax10">¥0</span></div>
+            <div class="trow"><span>小計（税抜）合計</span><span class="v" id="bvSub">¥0</span></div>
+            <div class="trow grand"><span>ご請求額</span><span class="v" id="bvGrand">¥0</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+      <button class="btn btn-primary" id="bvSaveBtn" onclick="saveBill()">請求書を保存</button>
+      <button class="btn" onclick="printBillFromForm()">PDF / 印刷</button>
+      <button class="btn btn-ghost" onclick="resetBill()">入力をクリア</button>
+    </div>
+
+    <div class="page-hd" style="margin-top:28px">
+      <h1 style="font-size:18px">作った請求書</h1>
+      <div class="sub" id="billCount">—</div>
+      <div class="sp"></div>
+      <div class="field" style="min-width:140px">
+        <select id="billFilter" onchange="renderBillList()">
+          <option value="unpaid">未入金だけ</option>
+          <option value="all">すべて</option>
+          <option value="paid">入金済だけ</option>
+        </select>
+      </div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="billTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 品目マスタ ===== -->
+  <div class="page" id="page-items">
+    <div class="page-hd">
+      <h1>品目マスタ</h1>
+      <div class="sub" id="itemsCount">—</div>
+      <div class="sp"></div>
+      <div class="field"><input type="search" id="itemSearch" placeholder="品名で検索…" oninput="renderItems()"></div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="itemsTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 取引先 ===== -->
+  <div class="page" id="page-clients">
+    <div class="page-hd"><h1>取引先</h1><div class="sub" id="clientsCount">—</div>
+      <div class="sp"></div>
+      <button class="btn btn-primary" onclick="openClientEdit(null)">＋ 新規取引先</button>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="clientsTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 相場 ===== -->
+  <div class="page" id="page-board">
+    <div class="page-hd">
+      <h1>相場</h1>
+      <div class="sub">納品実績から品目ごとの単価推移を出しています</div>
+      <div class="sp"></div>
+      <div class="field"><input type="search" id="boardSearch" placeholder="品名で検索…" oninput="renderBoard()"></div>
+    </div>
+    <div class="slip"><div style="overflow-x:auto"><table class="list" id="boardTbl"></table></div></div>
+  </div>
+
+  <!-- ===== 集計 ===== -->
+  <div class="page" id="page-dash">
+    <div class="page-hd"><h1>集計</h1><div class="sub">取引先をまたいだ売上と品目の全体像</div>
+      <div class="sp"></div>
+      <div class="field" style="min-width:120px;margin-right:10px">
+        <label style="font-size:11px">金額</label>
+        <select id="dashBasis" onchange="renderDash()"><option value="gross">税込（請求額）</option><option value="net">税抜</option></select>
+      </div>
+      <div class="field" style="min-width:150px">
+        <label style="font-size:11px">会計年度（10月始まり）</label>
+        <select id="dashFy" onchange="renderDash()"></select>
+      </div>
+    </div>
+    <div class="stat-row" id="dashStats"></div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2 id="dashDailyTitle">日別売上</h2>
+        <div class="sp"></div>
+        <input type="month" id="dashDailyMonth" onchange="renderDashDaily()" style="margin-right:8px">
+        <button class="btn btn-sm" onclick="exportDashDaily()">CSV出力</button>
+      </div>
+      <div class="slip-bd"><div style="overflow-x:auto"><table class="list" id="dashDaily"></table></div>
+        <div class="muted" id="dashDailyNote" style="font-size:12px;margin-top:6px"></div></div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2 id="crossTitle">取引先 × 月 クロス集計</h2>
+        <div class="sp"></div>
+        <button class="btn btn-sm" onclick="exportCross()">CSV出力</button>
+      </div>
+      <div class="slip-bd"><div style="overflow-x:auto"><table class="list" id="dashCross"></table></div></div>
+    </div>
+
+    <div class="slip">
+      <div class="slip-hd"><h2 id="dashYearCmpTitle">月 × 年度 比較</h2></div>
+      <div class="slip-bd"><div style="overflow-x:auto"><table class="list" id="dashYearCmp"></table></div></div>
+    </div>
+    <div class="slip">
+      <div class="slip-hd"><h2 id="dashMonthlyTitle">月別売上（年度内）</h2></div>
+      <div class="slip-bd"><div style="overflow-x:auto"><table class="list" id="dashMonthly"></table></div></div>
+    </div>
+    <div class="slip">
+      <div class="slip-hd"><h2 id="dashClientsTitle">取引先別 累計売上（全期間）</h2></div>
+      <div class="slip-bd"><div style="overflow-x:auto"><table class="list" id="dashClients"></table></div></div>
+    </div>
+    <div class="slip" id="xlSlip">
+      <div class="slip-hd"><h2>Excel突合・取込（納品書データ）</h2>
+        <div class="sp"></div>
+        <select id="xlFy" style="margin-right:8px"></select>
+        <input type="file" id="xlFile" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="xlLoad(this.files[0]);this.value=''">
+        <button class="btn btn-sm" onclick="document.getElementById('xlFile').click()">Excelを選ぶ</button>
+      </div>
+      <div class="slip-bd">
+        <div class="muted" style="font-size:12px;margin-bottom:8px">Excelの納品番号（伝票番号）でアプリの納品書と突き合わせます。見出しに「店名・納品番号・請求額・会計年度」があるシートを自動で探します。アプリに無い伝票は「Excel取込分」1行（税率8%・納品日＝請求月の1日）で追加できます。金額が違う伝票は一覧表示のみです。</div>
+        <div id="xlResult"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<!-- 発注モーダル -->
+<div class="modal-bg" id="orderModal">
+  <div class="modal" style="width:min(640px,100%)">
+    <div class="modal-hd"><h2 id="omTitle">発注を入れる</h2><button class="x" onclick="closeModal('orderModal')" aria-label="閉じる">×</button></div>
+    <div class="modal-bd">
+      <div id="omLine"></div>
+      <div id="omPasteBox" class="field" style="margin-bottom:16px"><label for="omPaste">LINEの文章から読み取る（任意・1件ずつ）</label>
+        <textarea id="omPaste" rows="3" placeholder="LINEの注文をここに貼り付けます"></textarea>
+        <div><button class="btn btn-sm" onclick="readPasted()">読み取る</button></div></div>
+      <div class="grid g2" style="margin-bottom:16px">
+        <div class="field"><label for="omClient">取引先</label><select id="omClient" onchange="fillOrderStores();showShip()"></select></div>
+        <div class="field"><label for="omDate">納品日</label><input type="date" id="omDate" onchange="showShip()"></div>
+        <div class="field" id="omStoreField" style="display:none"><label for="omStore">店舗</label><select id="omStore"></select></div>
+      </div>
+      <div class="oship" id="omShip" style="display:none"></div>
+      <table class="otbl">
+        <thead><tr><th>品名</th><th style="width:84px">数量</th><th style="width:118px">単位</th><th style="width:34px"></th></tr></thead>
+        <tbody id="omItems"></tbody>
+      </table>
+      <datalist id="omNames"></datalist>
+      <datalist id="omUnits"><option value="尾"><option value="kg"><option value="本"><option value="枚"><option value="杯"><option value="パック"><option value="箱"><option value="個"></datalist>
+      <button class="btn btn-sm" style="margin:8px 0 16px" onclick="addOrderRow({},true)">＋ 品目を追加</button>
+      <div class="field"><label for="omMemo">メモ</label><textarea id="omMemo" rows="2" placeholder="例：午前中納品、お食い初め用"></textarea></div>
+      <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="saveOrder()">発注を保存</button>
+        <button class="btn" onclick="closeModal('orderModal')">キャンセル</button>
+        <div class="sp" style="margin-left:auto"></div>
+        <button class="btn btn-rust" id="omDel" onclick="deleteOrder()">この発注を削除</button>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- 相場モーダル -->
+<div class="modal-bg" id="boardModal">
+  <div class="modal">
+    <div class="modal-hd"><h2 id="bmTitle">相場推移</h2><button class="x" onclick="closeModal('boardModal')">×</button></div>
+    <div class="modal-bd" id="bmBody"></div>
+  </div>
+</div>
+
+<!-- 請求書編集モーダル -->
+<div class="modal-bg" id="invEditModal">
+  <div class="modal" style="width:min(940px,100%)">
+    <div class="modal-hd">
+      <h2>請求書の確認・調整</h2>
+      <span class="denpyo" id="ieClientName" style="margin-left:10px"></span>
+      <button class="x" onclick="closeModal('invEditModal')">×</button>
+    </div>
+    <div class="modal-bd">
+      <input type="hidden" id="ieClient">
+      <input type="hidden" id="ieYm">
+      <div class="muted" style="font-size:12px;margin-bottom:12px">
+        納品データから自動生成した明細です。ここでの調整はこの請求書のPDFだけに反映され、元の納品データは変わりません。
+      </div>
+      <table class="itbl it-b">
+        <thead><tr>
+          <th style="width:100px">納品日</th><th style="width:80px">伝票</th><th>品名</th>
+          <th style="width:88px">数量</th><th style="width:100px">単価</th><th style="width:64px">税</th>
+          <th style="width:110px">金額</th><th style="width:32px"></th>
+        </tr></thead>
+        <tbody id="ieItems"></tbody>
+      </table>
+      <button class="btn btn-sm" style="margin-top:10px" onclick="addInvoiceRow()">＋ 行を追加（値引き・調整など）</button>
+      <div class="field" style="margin-top:16px">
+        <label>備考（請求書に記載）</label>
+        <textarea id="ieNote" rows="2" placeholder="例：お振込は月末までにお願いいたします"></textarea>
+      </div>
+      <div class="totals" style="margin-top:12px">
+        <div class="totals-box">
+          <div class="trow" style="font-weight:700"><span>8%対象（軽減税率）</span><span></span></div>
+          <div class="trow" style="padding-left:14px"><span>小計（税抜）</span><span class="v" id="ieBase8">¥0</span></div>
+          <div class="trow" style="padding-left:14px;border-bottom:1px dashed var(--line)"><span>消費税 8%</span><span class="v" id="ieTax8">¥0</span></div>
+          <div class="trow" style="font-weight:700;margin-top:6px"><span>10%対象</span><span></span></div>
+          <div class="trow" style="padding-left:14px"><span>小計（税抜）</span><span class="v" id="ieBase10">¥0</span></div>
+          <div class="trow" style="padding-left:14px;border-bottom:1px dashed var(--line)"><span>消費税 10%</span><span class="v" id="ieTax10">¥0</span></div>
+          <div class="trow" style="margin-top:6px"><span>小計（税抜）合計</span><span class="v" id="ieSub">¥0</span></div>
+          <div class="trow grand"><span>ご請求額</span><span class="v" id="ieGrand">¥0</span></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="printInvoice()">確定してPDF発行</button>
+        <button class="btn" onclick="closeModal('invEditModal')">キャンセル</button>
+        <div class="sp" style="margin-left:auto"></div>
+        <div class="field" style="min-width:200px" title="お支払期限">
+          <select id="ieDue"></select>
+        </div>
+        <div class="field" style="min-width:180px">
+          <select id="ieFormat" onchange="renderInvoiceItems()">
+            <option value="detail">明細型（品目を1行ずつ）</option>
+            <option value="summary">サマリ型（伝票ごとに1行）</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 納品編集モーダル -->
+<div class="modal-bg" id="editModal">
+  <div class="modal" style="width:min(920px,100%)">
+    <div class="modal-hd">
+      <h2 id="emTitle">納品を編集</h2>
+      <input type="text" class="denpyo" id="emDenpyo" title="納品番号（修正できます）" autocomplete="off" style="margin-left:10px;width:170px;padding:4px 8px;font-size:15px;border:1px solid var(--line-strong);border-radius:6px">
+      <button class="x" onclick="closeModal('editModal')">×</button>
+    </div>
+    <div class="modal-bd">
+      <input type="hidden" id="emKey">
+      <div class="grid g4" style="gap:12px;margin-bottom:16px">
+        <div class="field"><label>取引先</label><input type="text" id="emClient" readonly style="background:#f4f8fa"></div>
+        <div class="field" id="emStoreField" style="display:none"><label>店舗</label><select id="emStore"><option value="">— 店舗を選択 —</option></select></div>
+        <div class="field"><label>納品日</label><input type="date" id="emDate"></div>
+        <div class="field"><label>業務区分</label><input type="text" id="emGyomu"></div>
+        <div class="field"><label>支払方法</label><input type="text" id="emPay"></div>
+      </div>
+      <table class="itbl it-a">
+        <thead><tr>
+          <th style="width:90px">数量</th><th>品名</th><th style="width:140px">産地</th>
+          <th style="width:100px">単価</th><th style="width:70px">割引</th><th style="width:64px">税</th>
+          <th style="width:100px">金額</th><th style="width:32px"></th>
+        </tr></thead>
+        <tbody id="emItems"></tbody>
+      </table>
+      <button class="btn btn-sm" style="margin-top:10px" onclick="addEditRow()">＋ 行を追加</button>
+      <div class="totals" style="margin-top:12px">
+        <div class="totals-box">
+          <div class="trow"><span>小計（税抜）</span><span class="v" id="emSub">¥0</span></div>
+          <div class="trow"><span>消費税 8%</span><span class="v" id="emTax8">¥0</span></div>
+          <div class="trow"><span>消費税 10%</span><span class="v" id="emTax10">¥0</span></div>
+          <div class="trow grand"><span>合計</span><span class="v" id="emGrand">¥0</span></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="saveEditDelivery()">変更を保存</button>
+        <button class="btn" onclick="printEditDelivery()">PDF / 印刷</button>
+        <button class="btn" onclick="closeModal('editModal')">キャンセル</button>
+        <div class="sp" style="margin-left:auto"></div>
+        <button class="btn btn-rust" onclick="deleteDelivery()">この納品を削除</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="clientModal">
+  <div class="modal" style="width:min(640px,100%)">
+    <div class="modal-hd"><h2 id="cmTitle">取引先を追加</h2><button class="x" onclick="closeModal('clientModal')">×</button></div>
+    <div class="modal-bd">
+      <input type="hidden" id="cmEditId">
+      <div class="grid" style="gap:14px">
+        <div class="grid g2" style="gap:14px">
+          <div class="field">
+            <label>取引先名 <span style="color:var(--rust)">*</span></label>
+            <input type="text" id="cmName" placeholder="例：リストランテ勘十郎">
+          </div>
+          <div class="field">
+            <label>伝票接頭辞（英字2〜5文字）<span style="color:var(--rust)">*</span></label>
+            <input type="text" id="cmPrefix" placeholder="例：RK" style="text-transform:uppercase" maxlength="5">
+          </div>
+        </div>
+        <div class="field">
+          <label>住所</label>
+          <input type="text" id="cmAddr" placeholder="例：茨城県東茨城郡大洗町磯浜町…">
+        </div>
+        <div class="grid g3" style="gap:14px">
+          <div class="field">
+            <label>電話</label>
+            <input type="tel" id="cmTel" placeholder="029-…">
+          </div>
+          <div class="field">
+            <label>FAX</label>
+            <input type="tel" id="cmFax" placeholder="029-…">
+          </div>
+          <div class="field">
+            <label>担当者</label>
+            <input type="text" id="cmStaff" placeholder="例：田中様">
+          </div>
+        </div>
+        <div class="grid g3" style="gap:14px">
+          <div class="field">
+            <label>オープン日</label>
+            <input type="date" id="cmOpen">
+          </div>
+          <div class="field">
+            <label>締め日</label>
+            <select id="cmClosing">
+              <option value="">未設定</option>
+              <option value="末">末日締め</option>
+              <option value="20">20日締め</option>
+              <option value="15">15日締め</option>
+              <option value="10">10日締め</option>
+              <option value="25">25日締め</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>出荷日</label>
+            <select id="cmShip"><option value="0">納品日と同じ（自社配達）</option><option value="1">納品日の前日（宅配便）</option><option value="2">納品日の2日前（宅配便）</option></select>
+          </div>
+          <div class="field">
+            <label>区分</label>
+            <input type="text" id="cmCategory" list="catList" placeholder="例：レストラン">
+            <datalist id="catList">
+              <option value="レストラン"><option value="居酒屋"><option value="ホテル・旅館">
+              <option value="温浴施設"><option value="小売"><option value="その他">
+            </datalist>
+          </div>
+        </div>
+        <div class="field">
+          <label>メモ</label>
+          <textarea id="cmMemo" rows="2" placeholder="配達時間の指定、特記事項など"></textarea>
+        </div>
+        <div class="field">
+          <label>店舗リスト（チェーン店の場合・1行に1店舗）</label>
+          <textarea id="cmStores" rows="4" placeholder="川口&#10;横浜&#10;鶴見&#10;（空欄なら店舗選択は表示されません）"></textarea>
+          <div class="muted" style="font-size:11px">ここに店舗名を1行ずつ入れると、この取引先の納品書作成時に店舗の選択が必須になり、請求書も店舗ごとの内訳＋全体合計で出せます。</div>
+        </div>
+        <div class="muted" style="font-size:12px">この取引先の伝票番号は「接頭辞＋連番」で自動採番されます（例：RK001）。既存の取引先と重複しない英字にしてください。</div>
+        <div id="cmInfo" class="muted" style="font-size:13px"></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button class="btn btn-primary" onclick="saveClient()">保存</button>
+        <button class="btn" onclick="closeModal('clientModal')">キャンセル</button>
+        <div class="sp" style="margin-left:auto"></div>
+        <button class="btn btn-rust" id="cmDelBtn" onclick="deleteClient()" style="display:none">削除</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========== Firebase ========== */
+const firebaseConfig={
+  apiKey:"AIzaSyAqj6fqslQyexb2AcDm09oDPKUK5dq857s",
+  authDomain:"fishhack-74de3.firebaseapp.com",
+  databaseURL:"https://fishhack-74de3-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"fishhack-74de3",
+  storageBucket:"fishhack-74de3.firebasestorage.app",
+  messagingSenderId:"1083972133446",
+  appId:"1:1083972133446:web:576fd1c22ec4b6868ca047"
+};
+let db=null;
+try{ firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){ console.error(e); }
+
+/* ========== 状態 ========== */
+let S={clients:{},items:[],deliveries:[],payments:{},quotes:[],bills:[],orders:[]};
+
+/* ========== 起動 ========== */
+/* ========== ログイン【R8.12.21】 ==========
+   取引先・請求・納品のデータは、Googleでログインした決まった人だけが読み書きできる。
+   誰が使えるかはFirebaseのルールが決める。ここでは実際に読めるかを確かめて、読めなければログイン画面を出す。 */
+let appStarted=false;
+function lockShow(msg,wrongUser,isHtml){
+  document.getElementById('lockScreen').style.display='flex';
+  document.getElementById('lockMsg')[isHtml?'innerHTML':'textContent']=msg;
+  document.getElementById('lockBtn').style.display=wrongUser?'none':'block';
+  document.getElementById('lockOut').style.display=wrongUser?'block':'none';
+}
+function fhSignIn(){
+  const p=new firebase.auth.GoogleAuthProvider();
+  p.setCustomParameters({prompt:'select_account'});
+  // 【R8.12.21】画面を切り替えるログイン（redirect）は、今のスマホのブラウザでは
+  // 「missing initial state」で失敗するため使わない。別の窓（ポップアップ）だけでログインする。
+  firebase.auth().signInWithPopup(p).catch(e=>{
+    const c=(e&&e.code)||String(e);
+    if(/popup-closed-by-user|cancelled-popup-request/.test(c))return lockShow('Googleアカウントでログインしてください',false);
+    if(/popup-blocked/.test(c))return lockShow('ログインの窓が開けませんでした。もう一度「Googleでログイン」を押してください。',false);
+    if(/operation-not-supported|web-storage-unsupported/.test(c))return lockShow(
+      'このブラウザではGoogleログインが使えません。<br>ChromeかSafariでこのページを開いてください。<br>'+
+      '<button onclick="fhCopyUrl(this)" style="margin-top:10px;padding:8px 14px;border:1px solid #c9d6de;border-radius:8px;background:#fff;font-size:13px;cursor:pointer">このページの住所をコピー</button>',false,true);
+    lockShow(/configuration-not-found|operation-not-allowed|unauthorized-domain/.test(c)
+      ?'ログインの設定がまだ終わっていません（'+c+'）。社長に連絡してください。'
+      :'ログインできませんでした（'+c+'）',false);
+  });
+}
+function fhCopyUrl(b){
+  const u=location.href.split('#')[0].replace(/[?&]openExternalBrowser=1/,'');
+  (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>{b.textContent='コピーしました';})
+    .catch(()=>{prompt('この住所をコピーしてください',u);});
+}
+function lockAgain(){ firebase.auth().signOut().then(()=>location.reload()); }
+function unlockApp(){
+  document.getElementById('lockScreen').style.display='none';
+  if(!appStarted){appStarted=true;startApp();}
+}
+
+/* ========== 起動 ========== */
+// LINEの中のブラウザではGoogleログインができないので、いつものブラウザで開き直す
+if(/ Line\//i.test(navigator.userAgent)&&!/[?&]openExternalBrowser=1/.test(location.search)){
+  location.replace(location.pathname+(location.search?location.search+'&':'?')+'openExternalBrowser=1'+location.hash);
+}
+window.addEventListener('DOMContentLoaded',()=>{
+  try{localStorage.removeItem('fishhack_unlocked');}catch(e){}   // 旧・合言葉の記憶は使わない
+  if(!db){lockShow('Firebaseに接続できません',false);return;}
+  firebase.auth().getRedirectResult().catch(()=>{});
+  firebase.auth().onAuthStateChanged(user=>{
+    if(!user){lockShow('Googleアカウントでログインしてください',false);return;}
+    lockShow('確認しています…',false);document.getElementById('lockBtn').style.display='none';
+    db.ref('fishhack/_meta').once('value')
+      .then(()=>unlockApp())
+      .catch(()=>lockShow((user.email||'このアカウント')+' ではFishHackを使えません',true));
+  });
+});
+
+function startApp(){
+  // タブ
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>showPage(t.dataset.p));
+  // 日付初期値
+  document.getElementById('nvDate').value=todayStr();
+  setListRange('thisMonth');
+  document.getElementById('invMonth').value=todayStr().slice(0,7);
+  // 品目行を1つ
+  addItemRow();
+  resetQuote();
+  // Firebase購読
+  if(db){
+    db.ref('.info/connected').on('value',s=>setConn(!!s.val())); // 本当につながっているかを出す
+    db.ref('fishhack').on('value',snap=>{
+      const d=snap.val()||{};
+      S.clients=d.clients||{};
+      S.items=d.item_master||[];
+      S.payments=d.payments||{};
+      S.quotes=d.quotes?Object.keys(d.quotes).map(k=>({_key:k,...d.quotes[k]})):[];
+      S.bills=d.bills?Object.keys(d.bills).map(k=>({_key:k,...d.bills[k]})):[];
+      S.orders=d.orders?Object.keys(d.orders).map(k=>({_key:k,...d.orders[k]})):[];
+      // 納品レコードにFirebaseキーを埋め込む（編集・削除で使う）
+      S.deliveries=d.deliveries?Object.keys(d.deliveries).map(k=>({_key:k,...d.deliveries[k]})):[];
+      afterData();
+    },e=>{console.error(e);setConn(false);toast('データを読み込めません。画面を開き直してください','err');});
+  }else{
+    setConn(false);
+    toast('Firebaseに接続できません','err');
+  }
+}
+
+function setConn(ok){
+  document.getElementById('connDot').className='dot'+(ok?' on':'');
+  document.getElementById('connTxt').textContent=ok?'接続中':'未接続';
+}
+
+// 極楽湯タコフェア（柏川口水戸=GRYT）の店舗リスト初期値
+const GOKURAKU_DEFAULT_STORES=["川口","横浜","鶴見","上尾","柏","府中","多摩","彦根","青森","和光","金沢野々市","津","宇都宮","浜松","水戸","神田"];
+let _storesSeeded=false;
+async function seedGokurakuStores(){
+  if(_storesSeeded)return; 
+  const cid='極楽湯_柏川口水戸';
+  const c=S.clients[cid];
+  if(!c)return;
+  // storesが未設定（無い or 空配列）のときだけ初期投入
+  if(!Array.isArray(c.stores)||c.stores.length===0){
+    _storesSeeded=true;
+    try{
+      await db.ref('fishhack/clients/'+cid+'/stores').set(GOKURAKU_DEFAULT_STORES);
+      toast('極楽湯タコフェアに店舗リストを設定しました','ok');
+    }catch(e){console.error('seed stores fail',e);}
+  }else{
+    _storesSeeded=true;
+  }
+}
+
+/* ========== 日ごとの売上合計の書き出し【R8.12.21】 ==========
+   WCSA（店長日報・日別人件費・シフトの人件費見込み）は、ここの合計だけを読む。取引先名や単価は外に出さない。
+   fishhack_daily/YYYY-MM-DD = {net:税抜, gross:税込, n:伝票数, xnet・xgross:Excel取込分}
+   計算はWCSAで使っていた計算と同じ（伝票ごとに税率別に端数切り捨て）。 */
+let dailyPrev=null, dailyTimer=null;
+function dailyOf(list){
+  const num=v=>{v=+v;return isNaN(v)?0:v}, by={};
+  list.forEach(d=>{
+    if(!d||!d.date)return;
+    const k=String(d.date).replace(/\//g,'-');
+    let n=0,t8=0,t10=0;
+    (d.items||[]).forEach(it=>{const t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));n+=t;if(+it.tax===8)t8+=t;else t10+=t;});
+    const g=n+Math.floor(t8*0.08)+Math.floor(t10*0.10), o=by[k]||(by[k]={net:0,gross:0,n:0,xnet:0,xgross:0});
+    if(d.source==='excel'){o.xnet+=n;o.xgross+=g;}else{o.net+=n;o.gross+=g;o.n++;}
+  });
+  return by;
+}
+function syncDaily(){
+  clearTimeout(dailyTimer);
+  dailyTimer=setTimeout(async()=>{
+    try{
+      if(dailyPrev===null){const sn=await db.ref('fishhack_daily').once('value');dailyPrev=sn.val()||{};}
+      const now=dailyOf(S.deliveries), upd={};
+      Object.keys(now).forEach(k=>{if(JSON.stringify(now[k])!==JSON.stringify(dailyPrev[k]))upd[k]=now[k];});
+      Object.keys(dailyPrev).forEach(k=>{if(!now[k])upd[k]=null;});
+      if(Object.keys(upd).length){await db.ref('fishhack_daily').update(upd);}
+      dailyPrev=now;
+    }catch(e){console.warn('日ごとの合計を書き出せませんでした',e);}
+  },1500);
+}
+function afterData(){
+  syncDaily();
+  seedGokurakuStores(); // 極楽湯GRYTへ店舗初期投入（未設定時のみ）
+  fillClientSelects();
+  onClientChange();
+  renderList(); renderItems(); renderClients(); renderBoard(); renderDash(); renderInvoiceList(); renderQuotes(); renderBillList(); renderCal();
+}
+
+/* ========== ページ切替 ========== */
+function showPage(p){
+  document.querySelectorAll('.page').forEach(el=>el.classList.remove('on'));
+  document.querySelectorAll('.tab').forEach(el=>el.classList.remove('on'));
+  document.getElementById('page-'+p).classList.add('on');
+  document.querySelector('.tab[data-p="'+p+'"]').classList.add('on');
+  window.scrollTo(0,0);
+}
+
+/* ========== ユーティリティ ========== */
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function yen(n){return '¥'+Math.floor(n||0).toLocaleString('ja-JP');}
+// 数量表示: 小数があれば第2位まで、整数ならそのまま（1→"1", 1.5→"1.50", 1.53→"1.53"）
+function qtyFmt(q){
+  if(q===''||q==null)return '';
+  const n=parseFloat(q);
+  if(isNaN(n))return esc(String(q));
+  return Number.isInteger(n)?String(n):n.toFixed(2);
+}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function toast(msg,kind){
+  const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');t.textContent=msg;
+  document.getElementById('toast').appendChild(t);
+  setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .4s';setTimeout(()=>t.remove(),400);},2600);
+}
+/* 保存が終わるまで、次の保存を受け付けない（続けて押した時の二重登録を防ぐ）。
+   電波が弱くて終わらない時は、終わるまで知らせを出し続ける */
+let saving=false;
+function oneSave(work){
+  return async function(...a){
+    if(saving){toast('保存しています。少しお待ちください');return;}
+    saving=true;let timer,note;
+    try{
+      const p=work(...a);
+      timer=setTimeout(()=>{note=document.createElement('div');note.className='toast err';
+        note.textContent='まだ保存できていません。電波を確かめて、画面を閉じずにお待ちください';document.getElementById('toast').appendChild(note);},5000);
+      return await p;
+    }finally{saving=false;clearTimeout(timer);if(note)note.remove();}
+  };
+}
+window.addEventListener('beforeunload',e=>{if(saving){e.preventDefault();e.returnValue='';}});
+function closeModal(id){document.getElementById(id).classList.remove('on');}
+
+/* ========== 取引先セレクト ========== */
+function clientList(){
+  return Object.keys(S.clients).map(id=>({id,...S.clients[id]}))
+    .sort((a,b)=>(b.delivery_count||0)-(a.delivery_count||0));
+}
+function fillClientSelects(){
+  const list=clientList();
+  const opt=list.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const nv=document.getElementById('nvClient');
+  const keep=nv.value;
+  nv.innerHTML=opt||'<option value="">（取引先未登録）</option>';
+  if(keep)nv.value=keep;
+  const lc=document.getElementById('listClient');
+  const keepL=lc.value;
+  lc.innerHTML='<option value="">全取引先</option>'+opt;
+  if(keepL)lc.value=keepL;
+  const qc=document.getElementById('qtClient');
+  if(qc){const keepQ=qc.value;qc.innerHTML=opt+'<option value="__new">その他（新規先・手入力）</option>';if(keepQ)qc.value=keepQ;onQtClientChange();}
+  const ic=document.getElementById('invClient');
+  if(ic){const keepI=ic.value;ic.innerHTML='<option value="">全取引先</option>'+opt;if(keepI)ic.value=keepI;}
+  fillBillClients();
+}
+
+/* ========== 伝票番号採番 ========== */
+function nextDenpyo(clientId){
+  const c=S.clients[clientId]; if(!c)return '';
+  const pre=c.prefix||'X';
+  let max=0;
+  S.deliveries.forEach(d=>{
+    if(d.client!==clientId||!d.denpyo)return;
+    const m=String(d.denpyo).match(new RegExp('^'+pre+'(\\d+)$'));
+    if(m){const n=parseInt(m[1],10);if(n>max)max=n;}
+  });
+  return pre+String(max+1).padStart(3,'0');
+}
+// 配送料の初めの値（税抜）。直近の納品書に配送料が付いている納品先だけ、自動で入れる【2026-12-26】
+const SHIP_DEFAULT=2332;
+let shipAuto=false;   // 今入っている配送料が、自動で入れた物か（手で入れた金額は変えない）
+let shipHand=false;   // 人が配送料を直したか（消した時に、また自動で入れない）
+function shipInput(){shipHand=true;shipAuto=false;document.getElementById('nvShipNote').textContent='';calcTotals();}
+function shipUsual(cid,store){
+  const has=d=>(d.items||[]).some(i=>i.name==='配送料'||i.name==='送料');
+  const ds=S.deliveries.filter(d=>d.client===cid&&d.date).sort((a,b)=>a.date<b.date?1:-1);
+  const mine=ds.filter(d=>(d.store||'')===(store||'')).slice(0,3);
+  if(mine.length)return mine.filter(has).length*2>mine.length;
+  if(!store)return false;
+  const rest=ds.slice(0,10);return rest.length>0&&rest.filter(has).length*2>rest.length;   // 初めての店舗は、同じ取引先のほかの店舗に合わせる
+}
+function autoShip(){
+  const cid=document.getElementById('nvClient').value,store=document.getElementById('nvStore').value;
+  const el=document.getElementById('nvShip'),note=document.getElementById('nvShipNote');
+  if(shipHand&&!el.value)return;
+  if(el.value&&!(shipAuto&&+el.value===SHIP_DEFAULT))return;
+  const on=!!cid&&shipUsual(cid,store);
+  el.value=on?SHIP_DEFAULT:'';shipAuto=on;
+  note.textContent=on?'いつも配送料が付く納品先なので、自動で入れました':'';
+  calcTotals();
+}
+function setShip(){document.getElementById('nvShip').value=SHIP_DEFAULT;shipAuto=false;document.getElementById('nvShipNote').textContent='';calcTotals();}
+// 品目の消費税は8%（食品）。配送料・箱代などだけ10%
+function itemTax(name){return /配送|送料|運賃|箱代|クール代|手数料/.test(name||'')?10:8;}
+function onClientChange(){
+  const cid=document.getElementById('nvClient').value;
+  document.getElementById('nvDenpyo').textContent=cid?nextDenpyo(cid):'—';
+  // 店舗selectの表示切替
+  const field=document.getElementById('nvStoreField');
+  const sel=document.getElementById('nvStore');
+  const keepStore=sel.value;
+  const stores=(S.clients[cid]||{}).stores||[];
+  if(cid && Array.isArray(stores) && stores.length){
+    sel.innerHTML='<option value="">— 店舗を選択 —</option>'+stores.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    if(stores.includes(keepStore))sel.value=keepStore;
+    field.style.display='';
+  }else{
+    sel.innerHTML='<option value="">— 店舗を選択 —</option>';
+    field.style.display='none';
+  }
+  autoShip();
+}
+
+/* ========== 品目入力行 ========== */
+function addItemRow(preset){
+  const tb=document.getElementById('nvItems');
+  const tr=document.createElement('tr');
+  tr.innerHTML=`
+    <td><input type="number" class="num it-qty" step="0.01" placeholder="0" oninput="calcTotals()"></td>
+    <td><div class="suggest-wrap">
+      <input type="text" class="it-name" lang="ja" inputmode="text" placeholder="品名" autocomplete="off"
+        oninput="onNameInput(this)" onblur="setTimeout(()=>hideSuggest(this),150)" onkeydown="suggestKey(event,this)">
+    </div></td>
+    <td><input type="text" class="it-origin" placeholder="産地"></td>
+    <td><input type="number" class="num it-price" placeholder="0" oninput="calcTotals()"></td>
+    <td><input type="number" class="num it-disc" placeholder="0" oninput="calcTotals()"></td>
+    <td><select class="it-tax" onchange="calcTotals()"><option value="8">8%</option><option value="10">10%</option></select></td>
+    <td class="rowtotal">¥0</td>
+    <td><button class="del" onclick="this.closest('tr').remove();calcTotals()">×</button></td>`;
+  tb.appendChild(tr);
+  if(preset){
+    tr.querySelector('.it-qty').value=preset.qty??'';
+    tr.querySelector('.it-name').value=preset.name??'';
+    tr.querySelector('.it-origin').value=preset.origin??'';
+    tr.querySelector('.it-price').value=preset.price??'';
+    tr.querySelector('.it-disc').value=preset.disc??'';
+    tr.querySelector('.it-tax').value=preset.tax??8;
+  }
+  calcTotals();
+}
+
+/* ========== 品名サジェスト ========== */
+let curSuggestIdx=-1;
+function onNameInput(inp){
+  const q=inp.value.trim();
+  const wrap=inp.closest('.suggest-wrap');
+  let box=wrap.querySelector('.suggest');
+  if(!q){ if(box)box.remove(); return; }
+  const ql=q.toLowerCase();
+  const hits=S.items.filter(it=>it.name.toLowerCase().includes(ql)).slice(0,12);
+  if(!hits.length){ if(box)box.remove(); return; }
+  if(!box){ box=document.createElement('div');box.className='suggest';wrap.appendChild(box); }
+  const cid=document.getElementById('nvClient').value;
+  box.innerHTML=hits.map((it,i)=>{
+    const lp=latestPrice(it.name,cid);
+    return `<div class="suggest-item" data-i="${i}" onmousedown="pickSuggest(this)">
+      <span class="snm">${esc(it.name)}</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${itemTax(it.name)}%</span>
+    </div>`;}).join('');
+  box._hits=hits; curSuggestIdx=-1;
+}
+function pickSuggest(el){
+  const box=el.closest('.suggest');const i=parseInt(el.dataset.i,10);const it=box._hits[i];
+  const tr=box.closest('tr');
+  tr.querySelector('.it-name').value=it.name;
+  const p=latestPrice(it.name,document.getElementById('nvClient').value)||it.price_avg;
+  if(p)tr.querySelector('.it-price').value=p;
+  if(it.origins&&it.origins[0])tr.querySelector('.it-origin').value=it.origins[0];
+  tr.querySelector('.it-tax').value=itemTax(it.name);
+  box.remove(); calcTotals();
+  tr.querySelector('.it-qty').focus();
+}
+/* 直近単価：同じ取引先の最新 → 全体の最新 の順で探す */
+function latestPrice(name,cid){
+  let best=null,bestC=null;
+  S.deliveries.forEach(d=>{
+    if(!d.date)return;
+    const k=d.date+'|'+String(d.edited||d.created||0).padStart(15,'0');
+    (d.items||[]).forEach(it=>{
+      if(it.name!==name||!it.price)return;
+      if(!best||k>best.k)best={k,price:it.price};
+      if(cid&&d.client===cid&&(!bestC||k>bestC.k))bestC={k,price:it.price};
+    });
+  });
+  return (bestC||best||{}).price||null;
+}
+function hideSuggest(inp){const b=inp.closest('.suggest-wrap').querySelector('.suggest');if(b)b.remove();}
+function suggestKey(e,inp){
+  const box=inp.closest('.suggest-wrap').querySelector('.suggest');if(!box)return;
+  const items=[...box.querySelectorAll('.suggest-item')];
+  if(e.key==='ArrowDown'){e.preventDefault();curSuggestIdx=Math.min(curSuggestIdx+1,items.length-1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();curSuggestIdx=Math.max(curSuggestIdx-1,0);}
+  else if(e.key==='Enter'){e.preventDefault();if(curSuggestIdx>=0)pickSuggest(items[curSuggestIdx]);return;}
+  else return;
+  items.forEach((el,i)=>el.classList.toggle('sel',i===curSuggestIdx));
+}
+
+/* ========== 合計計算 ========== */
+function readItems(){
+  return [...document.querySelectorAll('#nvItems tr')].map(tr=>{
+    const qty=parseFloat(tr.querySelector('.it-qty').value)||0;
+    const name=tr.querySelector('.it-name').value.trim();
+    const origin=tr.querySelector('.it-origin').value.trim();
+    const price=parseFloat(tr.querySelector('.it-price').value)||0;
+    const disc=parseFloat(tr.querySelector('.it-disc').value)||0;
+    const tax=parseInt(tr.querySelector('.it-tax').value,10)||8;
+    const total=Math.floor(qty*price-disc);
+    return {tr,qty,name,origin,price,disc,tax,total};
+  });
+}
+function calcTotals(){
+  const rows=readItems();
+  let sub=0,tax8base=0,tax10base=0;
+  rows.forEach(r=>{
+    r.tr.querySelector('.rowtotal').textContent=yen(r.total);
+    if(!r.name)return;
+    sub+=r.total;
+    if(r.tax===8)tax8base+=r.total;else tax10base+=r.total;
+  });
+  const ship=parseFloat(document.getElementById('nvShip').value)||0;
+  tax10base+=ship; // 配送料は10%
+  const tax8=Math.floor(tax8base*0.08);
+  const tax10=Math.floor(tax10base*0.10);
+  const grand=sub+ship+tax8+tax10;
+  document.getElementById('tSub').textContent=yen(sub);
+  document.getElementById('tTax8').textContent=yen(tax8);
+  document.getElementById('tTax10').textContent=yen(tax10);
+  document.getElementById('tShip').textContent=yen(ship);
+  document.getElementById('tGrand').textContent=yen(grand);
+  return {sub,tax8,tax10,ship,grand};
+}
+
+/* ========== 保存 ========== */
+async function saveDelivery(){
+  const cid=document.getElementById('nvClient').value;
+  if(!cid){toast('取引先を選んでください','err');return;}
+  // 店舗必須チェック（店舗リストを持つ取引先のみ）
+  const _stores=(S.clients[cid]||{}).stores||[];
+  const _store=document.getElementById('nvStore').value;
+  if(Array.isArray(_stores)&&_stores.length&&!_store){toast('店舗を選んでください','err');return;}
+  if(!document.getElementById('nvDate').value){toast('納品日を入れてください','err');return;}
+  const rows=readItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を1つ以上入力してください','err');return;}
+  if(ordToDelivery.length&&rows.some(r=>!r.qty||!r.price)){toast('数量と単価を全部入れてください','err');return;}
+  const ship=parseFloat(document.getElementById('nvShip').value)||0;
+  const items=rows.map(r=>({qty:r.qty,name:r.name,origin:r.origin,price:r.price,disc:r.disc,total:r.total,tax:r.tax}));
+  if(ship>0)items.push({qty:1,name:'配送料',origin:'',price:ship,disc:0,total:ship,tax:10});
+  const rec={
+    client:cid,
+    store:_store||null,
+    date:document.getElementById('nvDate').value,
+    denpyo:document.getElementById('nvDenpyo').textContent,
+    gyomu:document.getElementById('nvGyomu').value.trim()||null,
+    pay:document.getElementById('nvPay').value.trim()||null,
+    items,
+    created:Date.now()
+  };
+  try{
+    const key='d'+Date.now();
+    await db.ref('fishhack/deliveries/'+key).set(rec);
+    if(ordToDelivery.length)await ordWrite(Object.fromEntries(ordToDelivery.map(k=>[k,{delivery:key}])));
+    // 取引先の納品件数を+1
+    const c=S.clients[cid];
+    await db.ref('fishhack/clients/'+cid+'/delivery_count').set((c.delivery_count||0)+1);
+    toast('納品を保存しました（'+rec.denpyo+'）','ok');
+    resetForm();
+  }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
+}
+function resetForm(){
+  ordToDelivery=[];
+  document.getElementById('nvOrder').style.display='none';
+  document.getElementById('nvItems').innerHTML='';
+  document.getElementById('nvShip').value='';shipAuto=shipHand=false;document.getElementById('nvShipNote').textContent='';
+  document.getElementById('nvGyomu').value='';
+  document.getElementById('nvPay').value='';
+  document.getElementById('nvDate').value=todayStr();
+  const _ns=document.getElementById('nvStore'); if(_ns)_ns.value='';
+  addItemRow(); onClientChange(); calcTotals();
+}
+
+/* ========== 納品編集モーダル ========== */
+function openEditDelivery(key){
+  if(!key){toast('この納品は編集できません（旧データ）','err');return;}
+  const d=S.deliveries.find(x=>x._key===key);
+  if(!d){toast('納品が見つかりません','err');return;}
+  document.getElementById('emKey').value=key;
+  document.getElementById('emDenpyo').value=d.denpyo||'';
+  const nm=(S.clients[d.client]||{}).name||d.client;
+  document.getElementById('emClient').value=nm;
+  document.getElementById('emClient').dataset.cid=d.client;
+  // 店舗select復元
+  const _emStores=(S.clients[d.client]||{}).stores||[];
+  const _emField=document.getElementById('emStoreField');
+  const _emSel=document.getElementById('emStore');
+  if(Array.isArray(_emStores)&&_emStores.length){
+    _emSel.innerHTML='<option value="">— 店舗を選択 —</option>'+_emStores.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    if(d.store&&!_emStores.includes(d.store))_emSel.innerHTML+=`<option value="${esc(d.store)}">${esc(d.store)}（旧）</option>`;
+    _emSel.value=d.store||'';
+    _emField.style.display='';
+  }else{
+    _emField.style.display='none';
+  }
+  document.getElementById('emDate').value=d.date||'';
+  document.getElementById('emGyomu').value=d.gyomu||'';
+  document.getElementById('emPay').value=d.pay||'';
+  // 品目行を復元
+  const tb=document.getElementById('emItems');
+  tb.innerHTML='';
+  (d.items||[]).forEach(it=>addEditRow(it));
+  if(!(d.items||[]).length)addEditRow();
+  calcEditTotals();
+  document.getElementById('editModal').classList.add('on');
+}
+
+function addEditRow(preset){
+  const tb=document.getElementById('emItems');
+  const tr=document.createElement('tr');
+  tr.innerHTML=`
+    <td><input type="number" class="num em-qty" step="0.01" placeholder="0" oninput="calcEditTotals()"></td>
+    <td><div class="suggest-wrap">
+      <input type="text" class="em-name" lang="ja" inputmode="text" placeholder="品名" autocomplete="off"
+        oninput="onEditNameInput(this)" onblur="setTimeout(()=>hideSuggest(this),150)">
+    </div></td>
+    <td><input type="text" class="em-origin" placeholder="産地"></td>
+    <td><input type="number" class="num em-price" placeholder="0" oninput="calcEditTotals()"></td>
+    <td><input type="number" class="num em-disc" placeholder="0" oninput="calcEditTotals()"></td>
+    <td><select class="em-tax" onchange="calcEditTotals()"><option value="8">8%</option><option value="10">10%</option></select></td>
+    <td class="rowtotal">¥0</td>
+    <td><button class="del" onclick="this.closest('tr').remove();calcEditTotals()">×</button></td>`;
+  tb.appendChild(tr);
+  if(preset){
+    tr.querySelector('.em-qty').value=preset.qty??'';
+    tr.querySelector('.em-name').value=preset.name??'';
+    tr.querySelector('.em-origin').value=preset.origin??'';
+    tr.querySelector('.em-price').value=preset.price??'';
+    tr.querySelector('.em-disc').value=preset.disc??'';
+    tr.querySelector('.em-tax').value=preset.tax??8;
+  }
+  calcEditTotals();
+}
+
+function onEditNameInput(inp){
+  const q=inp.value.trim();
+  const wrap=inp.closest('.suggest-wrap');
+  let box=wrap.querySelector('.suggest');
+  if(!q){if(box)box.remove();return;}
+  const ql=q.toLowerCase();
+  const hits=S.items.filter(it=>it.name.toLowerCase().includes(ql)).slice(0,12);
+  if(!hits.length){if(box)box.remove();return;}
+  if(!box){box=document.createElement('div');box.className='suggest';wrap.appendChild(box);}
+  const cid=document.getElementById('emClient').dataset.cid;
+  box.innerHTML=hits.map((it,i)=>{
+    const lp=latestPrice(it.name,cid);
+    return `<div class="suggest-item" data-i="${i}" onmousedown="pickEditSuggest(this)">
+      <span class="snm">${esc(it.name)}</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${itemTax(it.name)}%</span>
+    </div>`;}).join('');
+  box._hits=hits;
+}
+function pickEditSuggest(el){
+  const box=el.closest('.suggest');const i=parseInt(el.dataset.i,10);const it=box._hits[i];
+  const tr=box.closest('tr');
+  tr.querySelector('.em-name').value=it.name;
+  const p=latestPrice(it.name,document.getElementById('emClient').dataset.cid)||it.price_avg;
+  if(p)tr.querySelector('.em-price').value=p;
+  if(it.origins&&it.origins[0])tr.querySelector('.em-origin').value=it.origins[0];
+  tr.querySelector('.em-tax').value=itemTax(it.name);
+  box.remove();calcEditTotals();
+}
+
+function readEditItems(){
+  return [...document.querySelectorAll('#emItems tr')].map(tr=>{
+    const qty=parseFloat(tr.querySelector('.em-qty').value)||0;
+    const name=tr.querySelector('.em-name').value.trim();
+    const origin=tr.querySelector('.em-origin').value.trim();
+    const price=parseFloat(tr.querySelector('.em-price').value)||0;
+    const disc=parseFloat(tr.querySelector('.em-disc').value)||0;
+    const tax=parseInt(tr.querySelector('.em-tax').value,10)||8;
+    const total=Math.floor(qty*price-disc);
+    return {tr,qty,name,origin,price,disc,tax,total};
+  });
+}
+function calcEditTotals(){
+  const rows=readEditItems();
+  let sub=0,t8=0,t10=0;
+  rows.forEach(r=>{
+    r.tr.querySelector('.rowtotal').textContent=yen(r.total);
+    if(!r.name)return;
+    sub+=r.total;
+    if(r.tax===8)t8+=r.total;else t10+=r.total;
+  });
+  const tax8=Math.floor(t8*0.08),tax10=Math.floor(t10*0.10);
+  document.getElementById('emSub').textContent=yen(sub);
+  document.getElementById('emTax8').textContent=yen(tax8);
+  document.getElementById('emTax10').textContent=yen(tax10);
+  document.getElementById('emGrand').textContent=yen(sub+tax8+tax10);
+  return {sub,tax8,tax10,grand:sub+tax8+tax10};
+}
+
+async function saveEditDelivery(){
+  const key=document.getElementById('emKey').value;
+  if(!key)return;
+  const rows=readEditItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を1つ以上入力してください','err');return;}
+  const items=rows.map(r=>({qty:r.qty,name:r.name,origin:r.origin,price:r.price,disc:r.disc,total:r.total,tax:r.tax}));
+  // 納品番号（修正可）
+  const denpyo=document.getElementById('emDenpyo').value.trim().toUpperCase();
+  if(!denpyo){toast('納品番号を入力してください','err');return;}
+  const cur=S.deliveries.find(x=>x._key===key)||{};
+  if(cur.date&&!document.getElementById('emDate').value){toast('納品日を入れてください','err');return;}
+  if(denpyo!==(cur.denpyo||'')){
+    const dup=S.deliveries.find(x=>x._key!==key&&String(x.denpyo||'').toUpperCase()===denpyo);
+    if(dup&&!confirm('納品番号「'+denpyo+'」は既に使われています（'+(dup.date||'')+'）。\nこのまま保存しますか？'))return;
+  }
+  const upd={
+    denpyo,
+    date:document.getElementById('emDate').value,
+    store:(document.getElementById('emStore')?document.getElementById('emStore').value:'')||null,
+    gyomu:document.getElementById('emGyomu').value.trim()||null,
+    pay:document.getElementById('emPay').value.trim()||null,
+    items,
+    edited:Date.now()
+  };
+  try{
+    await db.ref('fishhack/deliveries/'+key).update(upd);
+    toast('納品を更新しました','ok');
+    closeModal('editModal');
+  }catch(e){console.error(e);toast('更新失敗：'+e.message,'err');}
+}
+
+async function deleteDelivery(){
+  const key=document.getElementById('emKey').value;
+  if(!key)return;
+  const d=S.deliveries.find(x=>x._key===key);
+  const denpyo=d?d.denpyo:'';
+  if(!confirm('納品「'+denpyo+'」を削除しますか？\nこの操作は取り消せません。'))return;
+  try{
+    await db.ref('fishhack/deliveries/'+key).remove();
+    // 取引先の納品件数を-1
+    if(d&&d.client&&S.clients[d.client]){
+      const c=S.clients[d.client];
+      await db.ref('fishhack/clients/'+d.client+'/delivery_count').set(Math.max(0,(c.delivery_count||0)-1));
+    }
+    toast('納品を削除しました','ok');
+    closeModal('editModal');
+  }catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
+}
+
+function printEditDelivery(){
+  const key=document.getElementById('emKey').value;
+  const d=S.deliveries.find(x=>x._key===key);
+  if(!d){toast('納品が見つかりません','err');return;}
+  const rows=readEditItems().filter(r=>r.name);
+  const t=calcEditTotals();
+  const cid=document.getElementById('emClient').dataset.cid;
+  const nm=(S.clients[cid]||{}).name||cid;
+  const date=document.getElementById('emDate').value;
+  const denpyo=document.getElementById('emDenpyo').value.trim();
+  const gyomu=document.getElementById('emGyomu').value||'';
+  const pay=document.getElementById('emPay').value||'';
+  const store=(document.getElementById('emStore')?document.getElementById('emStore').value:'')||d.store||'';
+  printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows,t});
+}
+
+/* ========== 納品履歴 ========== */
+// 期間クイック設定
+function setListRange(kind){
+  const fromEl=document.getElementById('listFrom');
+  const toEl=document.getElementById('listTo');
+  const now=new Date();
+  const ymd=(d)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  if(kind==='thisMonth'){
+    fromEl.value=ymd(new Date(now.getFullYear(),now.getMonth(),1));
+    toEl.value=ymd(new Date(now.getFullYear(),now.getMonth()+1,0));
+  }else if(kind==='lastMonth'){
+    fromEl.value=ymd(new Date(now.getFullYear(),now.getMonth()-1,1));
+    toEl.value=ymd(new Date(now.getFullYear(),now.getMonth(),0));
+  }else if(kind==='thisFy'){
+    const m=now.getMonth()+1;
+    const startYear=m>=10?now.getFullYear():now.getFullYear()-1;
+    fromEl.value=startYear+'-10-01';
+    toEl.value=(startYear+1)+'-09-30';
+  }else if(kind==='all'){
+    fromEl.value='';toEl.value='';
+  }
+  renderList();
+}
+function clearListFilters(){
+  document.getElementById('listKeyword').value='';
+  document.getElementById('listClient').value='';
+  document.getElementById('listItemName').value='';
+  document.getElementById('listFrom').value='';
+  document.getElementById('listTo').value='';
+  renderList();
+}
+function renderList(){
+  const cid=document.getElementById('listClient').value;
+  const kw=(document.getElementById('listKeyword').value||'').trim().toLowerCase();
+  const itemKw=(document.getElementById('listItemName').value||'').trim().toLowerCase();
+  const from=document.getElementById('listFrom').value;
+  const to=document.getElementById('listTo').value;
+  let rows=S.deliveries.filter(d=>{
+    if(cid&&d.client!==cid)return false;
+    if(from&&(!d.date||d.date<from))return false;
+    if(to&&(!d.date||d.date>to))return false;
+    if(itemKw){
+      const hit=(d.items||[]).some(it=>(it.name||'').toLowerCase().includes(itemKw));
+      if(!hit)return false;
+    }
+    if(kw){
+      const nm=((S.clients[d.client]||{}).name||d.client||'').toLowerCase();
+      const denpyo=(d.denpyo||'').toLowerCase();
+      const itemNames=(d.items||[]).map(it=>it.name||'').join(' ').toLowerCase();
+      const storeName=(d.store||'').toLowerCase();
+      if(!nm.includes(kw)&&!denpyo.includes(kw)&&!itemNames.includes(kw)&&!storeName.includes(kw))return false;
+    }
+    return true;
+  }).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  document.getElementById('listCount').textContent=rows.length+'件';
+  const tbl=document.getElementById('listTbl');
+  if(!rows.length){
+    tbl.innerHTML='<tbody><tr><td style="padding:0"><div class="empty"><div class="big">🐟</div><div class="msg">この条件の納品はありません</div><div class="hint">期間や取引先、キーワードを変えてみてください</div></div></td></tr></tbody>';
+    return;
+  }
+  let sum=0;
+  const body=rows.map(d=>{
+    const t=dTotal(d); sum+=t.grand;
+    const nm=(S.clients[d.client]||{}).name||d.client;
+    const itemNames=d.items.filter(i=>i.name!=='配送料').map(i=>i.name).join('・');
+    return `<tr>
+      <td class="nowrap">${esc(d.date||'—')}</td>
+      <td class="denpyo" style="cursor:pointer;text-decoration:underline" data-key="${esc(d._key||'')}" onclick="openEditDelivery(this.dataset.key)">${esc(d.denpyo||'—')}</td>
+      <td>${esc(nm)}${d.store?`<span class="store-badge">${esc(d.store)}</span>`:''}</td>
+      <td class="muted" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(itemNames)}</td>
+      <td class="num">${yen(t.sub)}</td>
+      <td class="num nowrap">${yen(t.grand)}</td>
+    </tr>`;
+  }).join('');
+  tbl.innerHTML=`<thead><tr><th>納品日</th><th>伝票番号</th><th>取引先</th><th>品目</th><th class="num">税抜</th><th class="num">合計</th></tr></thead>
+    <tbody>${body}</tbody>
+    <tfoot><tr><td colspan="5" class="right" style="font-weight:700;border-top:2px solid var(--line-strong)">合計</td>
+      <td class="num" style="font-weight:800;color:var(--sea);border-top:2px solid var(--line-strong)">${yen(sum)}</td></tr></tfoot>`;
+}
+function dTotal(d){
+  let sub=0,t8=0,t10=0;
+  (d.items||[]).forEach(it=>{
+    const tot=it.total!=null?Math.floor(it.total):Math.floor((it.qty||0)*(it.price||0)-(it.disc||0));
+    sub+=tot;
+    if(it.tax===8)t8+=tot;else t10+=tot;
+  });
+  return {sub,tax8:Math.floor(t8*0.08),tax10:Math.floor(t10*0.10),grand:sub+Math.floor(t8*0.08)+Math.floor(t10*0.10)};
+}
+
+/* ========== 請求処理・入金管理 ========== */
+// 入金キー: 取引先ID + '__' + 月(YYYY-MM)
+function payKey(cid,ym){return cid+'__'+ym;}
+
+// 指定月・取引先の納品を集計
+function invoiceData(cid,ym){
+  const dels=S.deliveries.filter(d=>d.client===cid&&d.date&&d.date.slice(0,7)===ym)
+    .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  let sub=0,t8=0,t10=0;
+  dels.forEach(d=>{
+    (d.items||[]).forEach(it=>{
+      const tot=it.total!=null?Math.floor(it.total):Math.floor((it.qty||0)*(it.price||0)-(it.disc||0));
+      sub+=tot;
+      if(it.tax===8)t8+=tot;else t10+=tot;
+    });
+  });
+  const tax8=Math.floor(t8*0.08),tax10=Math.floor(t10*0.10);
+  return {dels,sub,tax8,tax10,grand:sub+tax8+tax10,count:dels.length};
+}
+
+function renderInvoiceList(){
+  const el=document.getElementById('invTbl');
+  if(!el)return;
+  const ym=document.getElementById('invMonth').value;
+  const cidFilter=document.getElementById('invClient').value;
+  if(!ym){el.innerHTML='<tbody><tr><td class="muted" style="padding:20px">請求月を選んでください</td></tr></tbody>';return;}
+  // 対象取引先: その月に納品がある取引先
+  const clientsWithData={};
+  S.deliveries.forEach(d=>{
+    if(d.date&&d.date.slice(0,7)===ym){
+      if(!cidFilter||d.client===cidFilter)clientsWithData[d.client]=true;
+    }
+  });
+  const cids=Object.keys(clientsWithData).sort((a,b)=>invoiceData(b,ym).grand-invoiceData(a,ym).grand);
+  if(!cids.length){
+    el.innerHTML='<tbody><tr><td style="padding:0"><div class="empty"><div class="big">🧾</div><div class="msg">この月の納品はありません</div><div class="hint">請求月や取引先を変えてみてください</div></div></td></tr></tbody>';
+    return;
+  }
+  let totalGrand=0,paidCount=0;
+  const body=cids.map(cid=>{
+    const iv=invoiceData(cid,ym);
+    totalGrand+=iv.grand;
+    const nm=(S.clients[cid]||{}).name||cid;
+    const pk=payKey(cid,ym);
+    const paid=S.payments[pk]&&S.payments[pk].paid;
+    if(paid)paidCount++;
+    const badge=paid
+      ? '<span class="tag tag-paid">入金済</span>'
+      : '<span class="tag tag-unpaid">未入金</span>';
+    return `<tr>
+      <td style="font-weight:600">${esc(nm)}</td>
+      <td class="num">${iv.count}件</td>
+      <td class="num">${yen(iv.sub)}</td>
+      <td class="num muted">${yen(iv.tax8+iv.tax10)}</td>
+      <td class="num nowrap" style="font-weight:700;color:var(--sea)">${yen(iv.grand)}</td>
+      <td>${badge}</td>
+      <td class="right nowrap">
+        <button class="btn btn-sm" data-cid="${esc(cid)}" onclick="openInvoice(this.dataset.cid)">請求書</button>
+        <button class="btn btn-sm btn-ghost" data-cid="${esc(cid)}" onclick="togglePaid(this.dataset.cid)">${paid?'未入金に戻す':'入金済にする'}</button>
+      </td>
+    </tr>`;
+  }).join('');
+  el.innerHTML=`<thead><tr><th>取引先</th><th class="num">納品</th><th class="num">税抜</th><th class="num">消費税</th><th class="num">請求額</th><th>入金</th><th></th></tr></thead>
+    <tbody>${body}</tbody>
+    <tfoot><tr>
+      <td colspan="4" class="right" style="font-weight:700;border-top:2px solid var(--line-strong)">請求合計（${cids.length}社中 ${paidCount}社入金済）</td>
+      <td class="num" style="font-weight:800;color:var(--sea);border-top:2px solid var(--line-strong)">${yen(totalGrand)}</td>
+      <td colspan="2" style="border-top:2px solid var(--line-strong)"></td>
+    </tr></tfoot>`;
+}
+
+async function togglePaid(cid){
+  const ym=document.getElementById('invMonth').value;
+  const pk=payKey(cid,ym);
+  const cur=S.payments[pk]&&S.payments[pk].paid;
+  try{
+    if(cur){
+      await db.ref('fishhack/payments/'+pk).remove();
+      toast('未入金に戻しました','ok');
+    }else{
+      await db.ref('fishhack/payments/'+pk).set({paid:true,paidAt:Date.now()});
+      toast('入金済にしました','ok');
+    }
+  }catch(e){console.error(e);toast('更新失敗：'+e.message,'err');}
+}
+
+let _invoiceRows=[]; // 現在編集中の請求明細（元データ）
+
+function openInvoice(cid){
+  const ym=document.getElementById('invMonth').value;
+  const iv=invoiceData(cid,ym);
+  if(!iv.count){toast('この月の納品がありません','err');return;}
+  const nm=(S.clients[cid]||{}).name||cid;
+  document.getElementById('ieClient').value=cid;
+  document.getElementById('ieYm').value=ym;
+  document.getElementById('ieClientName').textContent=nm+'（'+ym+'）';
+  document.getElementById('ieNote').value='';
+  document.getElementById('ieFormat').value=document.getElementById('invFormat').value;
+  // 明細データを保持（品目1行ずつ）
+  _invoiceRows=[];
+  iv.dels.forEach(d=>{
+    (d.items||[]).forEach(it=>{
+      const tot=it.total!=null?Math.floor(it.total):Math.floor((it.qty||0)*(it.price||0)-(it.disc||0));
+      _invoiceRows.push({date:d.date,denpyo:d.denpyo,store:d.store||'',name:it.name,qty:it.qty,price:it.price,tax:it.tax,total:tot});
+    });
+  });
+  // この取引先が店舗を持つか記録（請求書PDFで店舗別に出すため）
+  window._invHasStores = Array.isArray((S.clients[cid]||{}).stores) && (S.clients[cid]||{}).stores.length>0;
+  fillDueOptions(ym);
+  renderInvoiceItems();
+  document.getElementById('invEditModal').classList.add('on');
+}
+
+// お支払期限のプルダウン：請求月の翌月の日付を末日から並べる（初期値＝翌月末）
+function fillDueOptions(ym){
+  const [y,m]=ym.split('-').map(n=>parseInt(n,10));
+  const dy=m===12?y+1:y, dm=m===12?1:m+1;
+  const last=new Date(dy,dm,0).getDate();
+  const wd=['日','月','火','水','木','金','土'];
+  let h='';
+  for(let d=last;d>=1;d--){
+    const w=wd[new Date(dy,dm-1,d).getDay()];
+    const v=`${dy}-${String(dm).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    h+=`<option value="${v}">支払期限 ${dm}月${d}日（${w}）${d===last?' 月末':''}</option>`;
+  }
+  const el=document.getElementById('ieDue');
+  el.innerHTML=h;
+  el.selectedIndex=0;
+}
+
+// 明細を現在の形式で描画（明細型=品目1行ずつ編集可 / サマリ型=伝票ごと集約・読取専用）
+function renderInvoiceItems(){
+  const fmt=document.getElementById('ieFormat').value;
+  const tb=document.getElementById('ieItems');
+  const thead=tb.closest('table').querySelector('thead');
+  tb.innerHTML='';
+  tb.closest('table').classList.toggle('it-b',fmt!=='summary'); // スマホの並べ方は明細型だけに使う
+  if(fmt==='summary'){
+    // ヘッダーをサマリ用に
+    thead.innerHTML='<tr><th style="width:110px">納品日</th><th style="width:90px">伝票番号</th><th>品目</th><th class="r" style="width:130px">金額（税抜）</th></tr>';
+    // 伝票番号でグループ化
+    const groups={};
+    _invoiceRows.forEach(r=>{
+      const key=r.denpyo||('__'+r.date+r.name);
+      if(!groups[key])groups[key]={date:r.date,denpyo:r.denpyo,names:[],sum:0};
+      groups[key].names.push(r.name);
+      groups[key].sum+=Math.floor(r.total||0);
+    });
+    Object.values(groups).forEach(g=>{
+      const names=g.names.filter(n=>n!=='配送料').slice(0,4).join('・');
+      const more=g.names.filter(n=>n!=='配送料').length>4?' 他':'';
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td class="nowrap">${esc(g.date)}</td><td class="mono">${esc(g.denpyo)}</td>
+        <td>${esc(names)}${more}</td><td class="num" style="font-weight:600">${yen(g.sum)}</td>`;
+      tb.appendChild(tr);
+    });
+  }else{
+    // ヘッダーを明細用に
+    thead.innerHTML='<tr><th style="width:100px">納品日</th><th style="width:80px">伝票</th><th>品名</th><th style="width:88px">数量</th><th style="width:100px">単価</th><th style="width:64px">税</th><th style="width:110px">金額</th><th style="width:32px"></th></tr>';
+    _invoiceRows.forEach((r,idx)=>addInvoiceRow(r,idx));
+  }
+  calcInvoiceTotals();
+}
+
+// 明細型の1行を追加（idx指定時は既存行、なければ新規調整行）
+function addInvoiceRow(preset,idx){
+  // サマリ表示中に「行を追加」が押されたら明細型に戻す
+  if(document.getElementById('ieFormat').value==='summary'&&idx===undefined){
+    document.getElementById('ieFormat').value='detail';
+    if(preset===undefined){ // ボタンからの呼び出し
+      _invoiceRows.push({date:'',denpyo:'',name:'',qty:'',price:0,tax:8,total:0});
+      renderInvoiceItems();
+      return;
+    }
+  }
+  const tb=document.getElementById('ieItems');
+  const tr=document.createElement('tr');
+  const i=(idx!==undefined)?idx:(_invoiceRows.length);
+  tr.dataset.idx=i;
+  tr.innerHTML=`
+    <td><input type="text" class="ie-date" placeholder="—" style="font-size:12px"></td>
+    <td><input type="text" class="ie-denpyo mono" placeholder="—" style="font-size:11px"></td>
+    <td><input type="text" class="ie-name" lang="ja" inputmode="text" placeholder="品名・調整項目"></td>
+    <td><input type="number" class="num ie-qty" step="0.01" placeholder=""></td>
+    <td><input type="number" class="num ie-price" placeholder="0"></td>
+    <td><select class="ie-tax"><option value="8">8%</option><option value="10">10%</option></select></td>
+    <td><input type="number" class="num ie-total" placeholder="0"></td>
+    <td><button class="del">×</button></td>`;
+  tb.appendChild(tr);
+  const p=preset||{};
+  tr.querySelector('.ie-date').value=p.date||'';
+  tr.querySelector('.ie-denpyo').value=p.denpyo||'';
+  tr.querySelector('.ie-name').value=p.name||'';
+  tr.querySelector('.ie-qty').value=p.qty??'';
+  tr.querySelector('.ie-price').value=p.price??'';
+  tr.querySelector('.ie-tax').value=p.tax??8;
+  tr.querySelector('.ie-total').value=(p.total!=null?Math.floor(p.total):'');
+  // イベント
+  const qtyEl=tr.querySelector('.ie-qty'),priceEl=tr.querySelector('.ie-price'),
+        totEl=tr.querySelector('.ie-total'),taxEl=tr.querySelector('.ie-tax');
+  let manual=false;
+  function autoTotal(){
+    if(manual)return;
+    const q=parseFloat(qtyEl.value)||0,pr=parseFloat(priceEl.value)||0;
+    if(q&&pr)totEl.value=Math.floor(q*pr);
+    syncRow();
+  }
+  function syncRow(){
+    const ix=parseInt(tr.dataset.idx,10);
+    _invoiceRows[ix]={
+      date:tr.querySelector('.ie-date').value.trim(),
+      denpyo:tr.querySelector('.ie-denpyo').value.trim(),
+      name:tr.querySelector('.ie-name').value.trim(),
+      qty:qtyEl.value,
+      price:parseFloat(priceEl.value)||0,
+      tax:parseInt(taxEl.value,10)||8,
+      total:Math.floor(parseFloat(totEl.value)||0)
+    };
+    calcInvoiceTotals();
+  }
+  qtyEl.addEventListener('input',autoTotal);
+  priceEl.addEventListener('input',autoTotal);
+  totEl.addEventListener('input',()=>{manual=true;syncRow();});
+  taxEl.addEventListener('change',syncRow);
+  tr.querySelector('.ie-date').addEventListener('input',syncRow);
+  tr.querySelector('.ie-denpyo').addEventListener('input',syncRow);
+  tr.querySelector('.ie-name').addEventListener('input',syncRow);
+  tr.querySelector('.del').addEventListener('click',()=>{
+    const ix=parseInt(tr.dataset.idx,10);
+    _invoiceRows.splice(ix,1);
+    renderInvoiceItems();
+  });
+}
+
+// _invoiceRows から合計計算
+function calcInvoiceTotals(){
+  let sub=0,t8=0,t10=0;
+  _invoiceRows.forEach(r=>{
+    if(!r.name)return;
+    const tot=Math.floor(r.total||0);
+    sub+=tot;
+    if(r.tax===8)t8+=tot;else t10+=tot;
+  });
+  const tax8=Math.floor(t8*0.08),tax10=Math.floor(t10*0.10);
+  document.getElementById('ieSub').textContent=yen(sub);
+  document.getElementById('ieBase8').textContent=yen(t8);
+  document.getElementById('ieBase10').textContent=yen(t10);
+  document.getElementById('ieTax8').textContent=yen(tax8);
+  document.getElementById('ieTax10').textContent=yen(tax10);
+  document.getElementById('ieGrand').textContent=yen(sub+tax8+tax10);
+  return {sub,base8:t8,base10:t10,tax8,tax10,grand:sub+tax8+tax10};
+}
+
+// PDF生成用に明細を返す
+function readInvoiceItems(){
+  return _invoiceRows.filter(r=>r.name).map(r=>({
+    date:r.date,denpyo:r.denpyo,name:r.name,qty:r.qty,
+    price:r.price||0,tax:r.tax||8,total:Math.floor(r.total||0)
+  }));
+}
+
+// 調整済みの内容でPDFを発行
+function printInvoice(){
+  const cid=document.getElementById('ieClient').value;
+  const ym=document.getElementById('ieYm').value;
+  const fmt=document.getElementById('ieFormat').value;
+  const note=document.getElementById('ieNote').value.trim();
+  const rows=readInvoiceItems().filter(r=>r.name);
+  if(!rows.length){toast('明細がありません','err');return;}
+  const t=calcInvoiceTotals();
+  const nm=(S.clients[cid]||{}).name||cid;
+  const [y,m]=ym.split('-');
+  const lastDay=new Date(parseInt(y,10),parseInt(m,10),0).getDate();
+  const period=`${y}年${parseInt(m,10)}月1日 〜 ${y}年${parseInt(m,10)}月${lastDay}日`;
+  const issueDate=`${y}年${parseInt(m,10)}月${lastDay}日`;
+  // お支払期限：プルダウンで選んだ日（初期値は翌月末。12月分→翌年1月）
+  const _mNum=parseInt(m,10);
+  let dueYear=_mNum===12?parseInt(y,10)+1:parseInt(y,10);
+  let dueMonth=_mNum===12?1:_mNum+1;
+  const dueLastDay=new Date(dueYear,dueMonth,0).getDate();
+  let dueDay=dueLastDay;
+  const _dueSel=(document.getElementById('ieDue')||{}).value;
+  if(_dueSel){const p=_dueSel.split('-').map(n=>parseInt(n,10));dueYear=p[0];dueMonth=p[1];dueDay=p[2];}
+  const dueDate=`${dueYear}年${dueMonth}月${dueDay}日`;
+  const dueTerm=dueDay===dueLastDay?'翌月末払い':`翌月${dueDay}日払い`;
+
+  let bodyRows='';
+  const _hasStores = window._invHasStores && rows.some(r=>r.store);
+  if(fmt==='detail'){
+    if(_hasStores){
+      // 店舗ごとにグループ化して小計、最後に全体はsum欄で
+      const byStore={};
+      rows.forEach(r=>{const k=r.store||'（店舗未設定）';(byStore[k]=byStore[k]||[]).push(r);});
+      Object.keys(byStore).forEach(store=>{
+        const list=byStore[store];
+        let ssub=0;
+        bodyRows+=`<tr class="inv-store-row"><td colspan="6" style="background:#eef5f9;font-weight:700;color:#12395e;padding:6px 9px">◆ ${esc(store)}店</td></tr>`;
+        list.forEach(r=>{
+          ssub+=r.total;
+          bodyRows+=`<tr>
+            <td class="nowrap">${esc(r.date)}</td>
+            <td class="mono">${esc(r.denpyo)}</td>
+            <td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td>
+            <td class="r">${qtyFmt(r.qty)}</td>
+            <td class="r">${r.price?yen(r.price):''}</td>
+            <td class="r">${yen(r.total)}</td></tr>`;
+        });
+        bodyRows+=`<tr class="inv-store-sub"><td colspan="5" class="r" style="font-weight:700;border-top:1px solid #94a9b6">${esc(store)}店 小計（税抜）</td><td class="r" style="font-weight:700;border-top:1px solid #94a9b6">${yen(ssub)}</td></tr>`;
+      });
+    }else{
+      rows.forEach(r=>{
+        bodyRows+=`<tr>
+          <td class="nowrap">${esc(r.date)}</td>
+          <td class="mono">${esc(r.denpyo)}</td>
+          <td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td>
+          <td class="r">${qtyFmt(r.qty)}</td>
+          <td class="r">${r.price?yen(r.price):''}</td>
+          <td class="r">${yen(r.total)}</td></tr>`;
+      });
+    }
+  }else{
+    // サマリ型：伝票番号ごとにまとめる（店舗があれば店舗ごとに区切る）
+    const byDenpyo={};
+    rows.forEach(r=>{
+      const key=(r.store||'')+'|'+(r.denpyo||('__'+r.name));
+      if(!byDenpyo[key])byDenpyo[key]={date:r.date,denpyo:r.denpyo,store:r.store||'',names:[],sum:0};
+      byDenpyo[key].names.push(r.name);
+      byDenpyo[key].sum+=r.total;
+    });
+    const groups=Object.values(byDenpyo);
+    if(_hasStores){
+      const byStore={};
+      groups.forEach(g=>{const k=g.store||'（店舗未設定）';(byStore[k]=byStore[k]||[]).push(g);});
+      Object.keys(byStore).forEach(store=>{
+        let ssub=0;
+        bodyRows+=`<tr class="inv-store-row"><td colspan="4" style="background:#eef5f9;font-weight:700;color:#12395e;padding:6px 9px">◆ ${esc(store)}店</td></tr>`;
+        byStore[store].forEach(g=>{
+          ssub+=g.sum;
+          const names=g.names.filter(n=>n!=='配送料').slice(0,4).join('・');
+          const more=g.names.filter(n=>n!=='配送料').length>4?' 他':'';
+          bodyRows+=`<tr><td class="nowrap">${esc(g.date)}</td><td class="mono">${esc(g.denpyo)}</td><td>${esc(names)}${more}</td><td class="r">${yen(g.sum)}</td></tr>`;
+        });
+        bodyRows+=`<tr class="inv-store-sub"><td colspan="3" class="r" style="font-weight:700;border-top:1px solid #94a9b6">${esc(store)}店 小計（税抜）</td><td class="r" style="font-weight:700;border-top:1px solid #94a9b6">${yen(ssub)}</td></tr>`;
+      });
+    }else{
+      groups.forEach(g=>{
+        const names=g.names.filter(n=>n!=='配送料').slice(0,4).join('・');
+        const more=g.names.filter(n=>n!=='配送料').length>4?' 他':'';
+        bodyRows+=`<tr>
+          <td class="nowrap">${esc(g.date)}</td>
+          <td class="mono">${esc(g.denpyo)}</td>
+          <td>${esc(names)}${more}</td>
+          <td class="r">${yen(g.sum)}</td></tr>`;
+      });
+    }
+  }
+  const detailHead=fmt==='detail'
+    ? '<tr><th style="width:80px">納品日</th><th style="width:70px">伝票</th><th>品名</th><th class="r" style="width:64px">数量</th><th class="r" style="width:80px">単価</th><th class="r" style="width:90px">金額</th></tr>'
+    : '<tr><th style="width:90px">納品日</th><th style="width:80px">伝票番号</th><th>品目</th><th class="r" style="width:110px">金額（税抜）</th></tr>';
+
+  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>請求書 ${nm} ${ym}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#0d1b2a;padding:16mm;font-size:12px}
+    .doc-hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #12395e;padding-bottom:14px;margin-bottom:18px}
+    .doc-title{font-size:30px;font-weight:800;letter-spacing:.14em;color:#12395e}
+    .doc-meta{text-align:right;font-size:12px;line-height:1.9}
+    .doc-meta b{font-size:14px}
+    .to{font-size:20px;font-weight:700;margin:10px 0 4px}
+    .to u{text-underline-offset:5px}
+    .period{font-size:12px;color:#5a6b78;margin-top:6px}
+    .from{text-align:right;font-size:11px;line-height:1.8;color:#333;margin-top:14px}
+    .from b{font-size:14px;color:#12395e}
+    .grand-box{margin:16px 0;padding:14px 20px;background:#eef5f9;border-left:4px solid #12395e;display:flex;justify-content:space-between;align-items:center}
+    .grand-box .lbl{font-size:14px;font-weight:700}
+    .grand-box .amt{font-size:26px;font-weight:800;color:#12395e;font-variant-numeric:tabular-nums}
+    table{width:100%;border-collapse:collapse;margin:12px 0}
+    th{background:#12395e;color:#fff;padding:7px 9px;font-size:11px;text-align:left}
+    th.r,td.r{text-align:right}
+    td{padding:6px 9px;border-bottom:1px solid #c9d6de;font-variant-numeric:tabular-nums;font-size:11px}
+    .mono{font-family:Consolas,monospace;font-size:10px;color:#1c5c93}
+    .mk{color:#b5502e;font-weight:700}
+    .sum{display:flex;justify-content:flex-end;margin-top:12px}
+    .sum table{width:480px}
+    .sum th{font-size:11px;padding:6px 9px}
+    .sum td{padding:6px 9px;font-size:12px;border-bottom:1px solid #c9d6de}
+    .sum .g td{border-top:2px solid #12395e;border-bottom:none;font-size:13px;font-weight:800;color:#12395e;padding-top:8px}
+    .sum .g td:last-child{font-size:17px}
+    .note{margin-top:18px;font-size:11px;color:#333;line-height:1.8;white-space:pre-wrap}
+    .taxnote{margin-top:12px;font-size:10px;color:#5a6b78}
+    .bank{margin-top:14px;padding:12px 16px;border:1px solid #c9d6de;border-radius:4px;font-size:11px;line-height:1.9}
+    .bank b{color:#12395e}
+    @media print{body{padding:12mm}}
+  </style></head><body>
+    <div class="doc-hd">
+      <div>
+        <div class="doc-title">請求書</div>
+        <div class="to">${esc(nm)} <u>御中</u></div>
+        <div class="period">請求期間：${period}</div>
+      </div>
+      <div class="doc-meta">
+        <div>請求日 <b>${issueDate}</b></div>
+        <div class="from">
+          <b>株式会社One Table Design</b><br>
+          <span style="font-size:10px;color:#5a6b78">登録番号：T7050001043342</span><br>
+          〒311-1301<br>茨城県東茨城郡大洗町港中央9番4号<br>
+          <span style="font-size:10px;color:#5a6b78">FishHack（鮮魚卸事業）</span>
+        </div>
+      </div>
+    </div>
+    <div class="grand-box">
+      <span class="lbl">ご請求金額（税込）</span>
+      <span class="amt">${yen(t.grand)}</span>
+    </div>
+    <table>
+      <thead>${detailHead}</thead>
+      <tbody>${bodyRows}</tbody>
+    </table>
+    <div class="sum"><table>
+      <thead><tr><th>税率区分</th><th class="r">小計（税抜）</th><th class="r">消費税額</th><th class="r">合計（税込）</th></tr></thead>
+      <tbody>
+      ${(t.base8||!t.base10)?`<tr><td>8%対象（軽減税率）</td><td class="r">${yen(t.base8||0)}</td><td class="r">${yen(t.tax8)}</td><td class="r">${yen((t.base8||0)+t.tax8)}</td></tr>`:''}
+      ${t.base10?`<tr><td>10%対象</td><td class="r">${yen(t.base10)}</td><td class="r">${yen(t.tax10)}</td><td class="r">${yen(t.base10+t.tax10)}</td></tr>`:''}
+      <tr class="g"><td>合計</td><td class="r">${yen(t.sub)}</td><td class="r">${yen(t.tax8+t.tax10)}</td><td class="r">${yen(t.grand)}</td></tr>
+      </tbody>
+    </table></div>
+    ${note?`<div class="note">${esc(note)}</div>`:''}
+    ${fmt==='detail'?'<div class="taxnote">※印は軽減税率（8%）対象品目です。</div>':''}
+    <div class="bank">
+      <b>お振込先</b><br>
+      筑波銀行　大洗支店（店番 125）　普通 1047660<br>
+      口座名義：株式会社One Table Design<br>
+      <b style="color:#12395e">お支払期限：${dueDate}</b>　<span style="color:#5a6b78">（月末締め・${dueTerm}）</span><br>
+      ※お手数ですが振込手数料は御社負担にてお願いいたします。
+    </div>
+  </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){toast('ポップアップを許可してください','err');return;}
+  w.document.write(html);w.document.close();
+  setTimeout(()=>{w.focus();w.print();},400);
+}
+
+/* ========== 請求書を作る（売掛の請求） ========== */
+// 保存先: fishhack/bills/{key}
+// {no, client(取引先IDまたは空), name(宛名), store, date, due, subject, note, items[], paid, paidAt, created, updated}
+let _billRows=[];       // 入力中の明細
+let _billEditKey=null;  // 保存済みの請求書を開いているときのキー
+
+// 翌月末の日付（YYYY-MM-DD）
+function endOfNextMonth(ymd){
+  const p=(ymd||todayStr()).split('-').map(n=>parseInt(n,10));
+  const d=new Date(p[0],p[1]+1,0); // p[1]は1始まりなので、これで翌月の末日
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+// 「2026-12-05」→「2026年12月5日」
+function jpDate(ymd){
+  if(!ymd)return '';
+  const p=ymd.split('-').map(n=>parseInt(n,10));
+  return p[0]+'年'+p[1]+'月'+p[2]+'日';
+}
+// 店舗名に「店」を付ける（末尾が「店」なら付けない）
+// マイナス金額は「-¥100」の形で出す
+function yenSigned(n){n=Math.floor(n||0);return n<0?'-'+yen(-n):yen(n);}
+function storeWithTen(store){return store?(/店$/.test(store)?store:store+'店'):'';}
+
+// 請求番号：INV + 請求日の年月(YYMM) + 連番3桁（例：INV2612-001）
+function nextBillNo(dateStr){
+  const d=(dateStr||todayStr()).replace(/-/g,'');
+  const pre='INV'+d.slice(2,6)+'-';
+  let max=0;
+  S.bills.forEach(b=>{
+    if(b.no&&b.no.indexOf(pre)===0){const n=parseInt(b.no.slice(pre.length),10);if(n>max)max=n;}
+  });
+  return pre+String(max+1).padStart(3,'0');
+}
+function updateBillNoPreview(){
+  if(_billEditKey)return; // 保存済みのものは番号を変えない
+  document.getElementById('bvNo').textContent=nextBillNo(document.getElementById('bvDate').value);
+}
+
+// 取引先プルダウン（fillClientSelectsから呼ぶ）
+function fillBillClients(){
+  const sel=document.getElementById('bvClient');
+  if(!sel)return;
+  const keep=sel.value;
+  sel.innerHTML=clientList().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')
+    +'<option value="__new">その他（宛名を手入力）</option>';
+  if(keep)sel.value=keep;
+  if(!document.getElementById('bvDate').value){
+    document.getElementById('bvDate').value=todayStr();
+    document.getElementById('bvDue').value=endOfNextMonth(todayStr());
+    onBillClientChange();
+    renderBillRows();
+  }
+}
+
+function onBillClientChange(keepStore){
+  const cid=document.getElementById('bvClient').value;
+  document.getElementById('bvNameField').style.display=(cid==='__new')?'':'none';
+  const stores=(cid&&cid!=='__new'&&S.clients[cid]&&Array.isArray(S.clients[cid].stores))?S.clients[cid].stores:[];
+  const field=document.getElementById('bvStoreField');
+  const sel=document.getElementById('bvStore');
+  if(stores.length){
+    sel.innerHTML='<option value="">全店舗（店舗名を書かない）</option>'+stores.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    if(keepStore){
+      if(!stores.includes(keepStore))sel.innerHTML+=`<option value="${esc(keepStore)}">${esc(keepStore)}（旧）</option>`;
+      sel.value=keepStore;
+    }
+    field.style.display='';
+  }else{
+    sel.innerHTML='<option value=""></option>';
+    field.style.display='none';
+  }
+  updateBillNoPreview();
+}
+
+// 宛名：取引先名（＋店舗名）
+function billToName(b){
+  const base=b.name||((S.clients[b.client]||{}).name)||'';
+  return b.store?(base+' '+storeWithTen(b.store)):base;
+}
+
+// 明細の描画
+function renderBillRows(){
+  const tb=document.getElementById('bvItems');
+  tb.innerHTML='';
+  if(!_billRows.length){
+    tb.innerHTML='<tr><td colspan="8" class="muted" style="padding:14px;text-align:center">明細がありません。「納品から取り込む」か「＋ 行を追加」で入れてください</td></tr>';
+  }
+  _billRows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td><input type="date" class="b-date" value="${esc(r.date||'')}"></td>
+      <td><input type="text" class="b-denpyo" value="${esc(r.denpyo||'')}"></td>
+      <td><input type="text" class="b-name" value="${esc(r.name||'')}" placeholder="品名・内容（値引きはマイナス金額で）"></td>
+      <td><input type="number" class="b-qty num" step="any" value="${r.qty===''||r.qty==null?'':esc(String(r.qty))}"></td>
+      <td><input type="number" class="b-price num" step="any" value="${r.price?esc(String(r.price)):''}"></td>
+      <td><select class="b-tax"><option value="8"${r.tax===8?' selected':''}>8%</option><option value="10"${r.tax===10?' selected':''}>10%</option></select></td>
+      <td><input type="number" class="b-total num" step="1" value="${esc(String(Math.floor(r.total||0)))}"></td>
+      <td><button class="del" title="この行を消す" style="background:none;border:none;color:var(--rust);font-size:18px;cursor:pointer">×</button></td>`;
+    const q=sel=>tr.querySelector(sel);
+    const sync=()=>{
+      r.date=q('.b-date').value;
+      r.denpyo=q('.b-denpyo').value.trim();
+      r.name=q('.b-name').value;
+      r.qty=q('.b-qty').value===''?'':parseFloat(q('.b-qty').value);
+      r.price=parseFloat(q('.b-price').value)||0;
+      r.tax=parseInt(q('.b-tax').value,10)||8;
+      r.total=Math.floor(parseFloat(q('.b-total').value)||0);
+      calcBillTotals();
+    };
+    // 数量か単価を変えたら金額を自動計算（金額は手で直すこともできる）
+    const autoTotal=()=>{
+      const qty=parseFloat(q('.b-qty').value),price=parseFloat(q('.b-price').value);
+      if(!isNaN(qty)&&!isNaN(price))q('.b-total').value=Math.floor(qty*price);
+      sync();
+    };
+    q('.b-qty').addEventListener('input',autoTotal);
+    q('.b-price').addEventListener('input',autoTotal);
+    ['.b-date','.b-denpyo','.b-name','.b-total'].forEach(c=>q(c).addEventListener('input',sync));
+    q('.b-tax').addEventListener('change',sync);
+    q('.del').addEventListener('click',()=>{_billRows.splice(i,1);renderBillRows();});
+    tb.appendChild(tr);
+  });
+  calcBillTotals();
+}
+
+function addBillRow(){
+  _billRows.push({date:document.getElementById('bvDate').value||todayStr(),denpyo:'',store:'',name:'',qty:'',price:0,tax:8,total:0});
+  renderBillRows();
+  const names=document.querySelectorAll('#bvItems .b-name');
+  if(names.length)names[names.length-1].focus();
+}
+
+// 税率ごとの合計（請求書と同じ計算：税率ごとに合計してから切り捨て）
+function billTotals(rows){
+  let sub=0,t8=0,t10=0;
+  rows.forEach(r=>{
+    if(!r.name)return;
+    const tot=Math.floor(r.total||0);
+    sub+=tot;
+    if(r.tax===10)t10+=tot;else t8+=tot;
+  });
+  const tax8=Math.floor(t8*0.08),tax10=Math.floor(t10*0.10);
+  return {sub,base8:t8,base10:t10,tax8,tax10,grand:sub+tax8+tax10};
+}
+function calcBillTotals(){
+  const t=billTotals(_billRows);
+  document.getElementById('bvBase8').textContent=yen(t.base8);
+  document.getElementById('bvTax8').textContent=yen(t.tax8);
+  document.getElementById('bvBase10').textContent=yen(t.base10);
+  document.getElementById('bvTax10').textContent=yen(t.tax10);
+  document.getElementById('bvSub').textContent=yen(t.sub);
+  document.getElementById('bvGrand').textContent=yen(t.grand);
+  return t;
+}
+
+// 納品から明細を取り込む
+function importBillFromDeliveries(){
+  const cid=document.getElementById('bvClient').value;
+  if(!cid||cid==='__new'){toast('納品を取り込むには、登録済みの取引先を選んでください','err');return;}
+  const from=document.getElementById('bvFrom').value;
+  const to=document.getElementById('bvTo').value;
+  if(!from||!to){toast('期間（から・まで）を入れてください','err');return;}
+  if(from>to){toast('期間の「から」が「まで」より後になっています','err');return;}
+  const store=document.getElementById('bvStore').value;
+  const dels=S.deliveries
+    .filter(d=>d.client===cid&&d.date&&d.date>=from&&d.date<=to&&(!store||d.store===store))
+    .sort((a,b)=>(a.date+a.denpyo).localeCompare(b.date+b.denpyo));
+  if(!dels.length){toast('この期間の納品はありません','err');return;}
+  // すでに明細にある伝票は二重に入れない
+  const have={};
+  _billRows.forEach(r=>{if(r.denpyo)have[r.denpyo]=true;});
+  let added=0,skipped=0;
+  dels.forEach(d=>{
+    if(d.denpyo&&have[d.denpyo]){skipped++;return;}
+    (d.items||[]).forEach(it=>{
+      const tot=it.total!=null?Math.floor(it.total):Math.floor((it.qty||0)*(it.price||0)-(it.disc||0));
+      _billRows.push({date:d.date,denpyo:d.denpyo||'',store:d.store||'',name:it.name,qty:it.qty,price:it.price||0,tax:it.tax===10?10:8,total:tot});
+    });
+    added++;
+  });
+  if(!document.getElementById('bvSubject').value.trim()){
+    document.getElementById('bvSubject').value=jpDate(from)+'〜'+jpDate(to)+' ご納品分';
+  }
+  renderBillRows();
+  toast(`納品${added}件を取り込みました`+(skipped?`（取り込み済みの${skipped}件は飛ばしました）`:''),'ok');
+}
+
+// 入力欄から請求書データを作る
+function readBillForm(){
+  const cid=document.getElementById('bvClient').value;
+  const isNew=cid==='__new';
+  return {
+    no:document.getElementById('bvNo').textContent,
+    client:isNew?'':cid,
+    name:isNew?document.getElementById('bvName').value.trim():((S.clients[cid]||{}).name||''),
+    store:isNew?'':(document.getElementById('bvStore').value||''),
+    date:document.getElementById('bvDate').value,
+    due:document.getElementById('bvDue').value,
+    subject:document.getElementById('bvSubject').value.trim(),
+    note:document.getElementById('bvNote').value.trim(),
+    items:_billRows.filter(r=>r.name).map(r=>({date:r.date||'',denpyo:r.denpyo||'',store:r.store||'',name:r.name,
+      qty:(r.qty===''||r.qty==null)?'':r.qty,price:r.price||0,tax:r.tax===10?10:8,total:Math.floor(r.total||0)}))
+  };
+}
+function checkBill(b){
+  if(!b.name){toast('宛名を入れてください','err');return false;}
+  if(!b.date){toast('請求日を入れてください','err');return false;}
+  if(!b.due){toast('お支払期限を入れてください','err');return false;}
+  if(!b.items.length){toast('明細を1行以上入れてください','err');return false;}
+  return true;
+}
+
+async function saveBill(){
+  const b=readBillForm();
+  if(!checkBill(b))return;
+  try{
+    if(_billEditKey){
+      const old=S.bills.find(x=>x._key===_billEditKey)||{};
+      b.no=old.no||b.no;
+      await db.ref('fishhack/bills/'+_billEditKey).update({...b,updated:Date.now()});
+      toast('請求書を更新しました（'+b.no+'）','ok');
+    }else{
+      b.no=nextBillNo(b.date); // 保存する瞬間に番号を取り直す（同時に作ったときの重複を防ぐ）
+      const key='b'+Date.now();
+      await db.ref('fishhack/bills/'+key).set({...b,paid:false,created:Date.now()});
+      _billEditKey=key;
+      document.getElementById('bvNo').textContent=b.no;
+      document.getElementById('bvSaveBtn').textContent='変更を保存';
+      toast('請求書を保存しました（'+b.no+'）','ok');
+    }
+  }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
+}
+
+function resetBill(){
+  _billEditKey=null;
+  _billRows=[];
+  ['bvName','bvSubject','bvNote','bvFrom','bvTo'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('bvDate').value=todayStr();
+  document.getElementById('bvDue').value=endOfNextMonth(todayStr());
+  document.getElementById('bvSaveBtn').textContent='請求書を保存';
+  onBillClientChange();
+  renderBillRows();
+}
+
+// 保存済みの請求書を入力欄に開く
+function openBill(key){
+  const b=S.bills.find(x=>x._key===key);
+  if(!b){toast('請求書が見つかりません','err');return;}
+  _billEditKey=key;
+  const sel=document.getElementById('bvClient');
+  sel.value=(b.client&&S.clients[b.client])?b.client:'__new';
+  document.getElementById('bvName').value=b.name||'';
+  onBillClientChange(b.store||'');
+  document.getElementById('bvNo').textContent=b.no||'';
+  document.getElementById('bvDate').value=b.date||'';
+  document.getElementById('bvDue').value=b.due||'';
+  document.getElementById('bvSubject').value=b.subject||'';
+  document.getElementById('bvNote').value=b.note||'';
+  document.getElementById('bvFrom').value='';
+  document.getElementById('bvTo').value='';
+  _billRows=(b.items||[]).map(r=>({...r}));
+  document.getElementById('bvSaveBtn').textContent='変更を保存';
+  renderBillRows();
+  window.scrollTo(0,0);
+}
+
+async function toggleBillPaid(key){
+  const b=S.bills.find(x=>x._key===key);
+  if(!b)return;
+  try{
+    if(b.paid){
+      await db.ref('fishhack/bills/'+key).update({paid:false,paidAt:null});
+      toast('未入金に戻しました','ok');
+    }else{
+      await db.ref('fishhack/bills/'+key).update({paid:true,paidAt:Date.now()});
+      toast('入金済にしました','ok');
+    }
+  }catch(e){console.error(e);toast('更新失敗：'+e.message,'err');}
+}
+
+async function deleteBill(key){
+  const b=S.bills.find(x=>x._key===key);
+  if(!b)return;
+  if(!confirm(`請求書 ${b.no}（${billToName(b)}）を削除します。元に戻せません。よろしいですか？`))return;
+  try{
+    await db.ref('fishhack/bills/'+key).remove();
+    if(_billEditKey===key)resetBill();
+    toast('請求書を削除しました','ok');
+  }catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
+}
+
+// 作った請求書の一覧
+function renderBillList(){
+  const el=document.getElementById('billTbl');
+  if(!el)return;
+  const f=document.getElementById('billFilter').value;
+  const today=todayStr();
+  const all=S.bills.slice().sort((a,b)=>((b.date||'')+(b.no||'')).localeCompare((a.date||'')+(a.no||'')));
+  const unpaidAll=all.filter(b=>!b.paid);
+  const unpaidSum=unpaidAll.reduce((s,b)=>s+billTotals(b.items||[]).grand,0);
+  document.getElementById('billCount').textContent=`${all.length}件・未入金 ${unpaidAll.length}件 ${yen(unpaidSum)}`;
+  const list=all.filter(b=>f==='all'||(f==='paid'?b.paid:!b.paid));
+  if(!list.length){
+    el.innerHTML='<tbody><tr><td style="padding:0"><div class="empty"><div class="big">🧾</div><div class="msg">該当する請求書はありません</div></div></td></tr></tbody>';
+    return;
+  }
+  const body=list.map(b=>{
+    const t=billTotals(b.items||[]);
+    const late=!b.paid&&b.due&&b.due<today;
+    const badge=b.paid?'<span class="tag tag-paid">入金済</span>':'<span class="tag tag-unpaid">未入金</span>';
+    return `<tr>
+      <td class="denpyo">${esc(b.no||'')}</td>
+      <td class="nowrap">${esc(b.date||'')}</td>
+      <td style="font-weight:600">${esc(billToName(b))}${b.subject?`<div class="muted" style="font-size:11px;font-weight:400">${esc(b.subject)}</div>`:''}</td>
+      <td class="num nowrap" style="font-weight:700;color:var(--sea)">${yen(t.grand)}</td>
+      <td class="nowrap"${late?' style="color:var(--rust);font-weight:700"':''}>${esc(b.due||'')}${late?' 期限切れ':''}</td>
+      <td>${badge}</td>
+      <td class="right nowrap">
+        <button class="btn btn-sm" data-k="${esc(b._key)}" onclick="openBill(this.dataset.k)">開く</button>
+        <button class="btn btn-sm" data-k="${esc(b._key)}" onclick="printBillByKey(this.dataset.k)">印刷</button>
+        <button class="btn btn-sm btn-ghost" data-k="${esc(b._key)}" onclick="toggleBillPaid(this.dataset.k)">${b.paid?'未入金に戻す':'入金済にする'}</button>
+        <button class="btn btn-sm btn-ghost" style="color:var(--rust)" data-k="${esc(b._key)}" onclick="deleteBill(this.dataset.k)">削除</button>
+      </td>
+    </tr>`;
+  }).join('');
+  el.innerHTML=`<thead><tr><th>請求番号</th><th>請求日</th><th>宛名</th><th class="num">請求額</th><th>お支払期限</th><th>入金</th><th></th></tr></thead><tbody>${body}</tbody>`;
+}
+
+function printBillFromForm(){
+  const b=readBillForm();
+  if(!checkBill(b))return;
+  printBillDoc(b);
+}
+function printBillByKey(key){
+  const b=S.bills.find(x=>x._key===key);
+  if(!b){toast('請求書が見つかりません','err');return;}
+  printBillDoc(b);
+}
+
+// 請求書PDF（月締めの請求書と同じ見た目）
+function printBillDoc(b){
+  const rows=(b.items||[]).filter(r=>r.name);
+  const t=billTotals(rows);
+  const rowHtml=r=>`<tr>
+      <td class="nowrap">${esc(r.date||'')}</td>
+      <td class="mono">${esc(r.denpyo||'')}</td>
+      <td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td>
+      <td class="r">${qtyFmt(r.qty)}</td>
+      <td class="r">${r.price?yenSigned(r.price):''}</td>
+      <td class="r">${yenSigned(r.total)}</td></tr>`;
+  // 1枚の請求書に複数の店舗の納品が入っているときは、店舗ごとに区切って小計を出す
+  const storeSet={};
+  rows.forEach(r=>{if(r.store)storeSet[r.store]=true;});
+  let bodyRows='';
+  if(!b.store&&Object.keys(storeSet).length>1){
+    const by={};
+    rows.forEach(r=>{const k=r.store||'（店舗なし）';(by[k]=by[k]||[]).push(r);});
+    Object.keys(by).forEach(st=>{
+      let ssub=0;
+      const label=st==='（店舗なし）'?st:storeWithTen(st);
+      bodyRows+=`<tr><td colspan="6" style="background:#eef5f9;font-weight:700;color:#12395e;padding:6px 9px">◆ ${esc(label)}</td></tr>`;
+      by[st].forEach(r=>{ssub+=Math.floor(r.total||0);bodyRows+=rowHtml(r);});
+      bodyRows+=`<tr><td colspan="5" class="r" style="font-weight:700;border-top:1px solid #94a9b6">${esc(label)} 小計（税抜）</td><td class="r" style="font-weight:700;border-top:1px solid #94a9b6">${yen(ssub)}</td></tr>`;
+    });
+  }else{
+    bodyRows=rows.map(rowHtml).join('');
+  }
+  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>請求書 ${esc(b.no||'')}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#0d1b2a;padding:16mm;font-size:12px}
+    .doc-hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #12395e;padding-bottom:14px;margin-bottom:18px}
+    .doc-title{font-size:30px;font-weight:800;letter-spacing:.14em;color:#12395e}
+    .doc-meta{text-align:right;font-size:12px;line-height:1.9}
+    .doc-meta b{font-size:14px}
+    .to{font-size:20px;font-weight:700;margin:10px 0 4px}
+    .to u{text-underline-offset:5px}
+    .period{font-size:12px;color:#5a6b78;margin-top:6px}
+    .from{text-align:right;font-size:11px;line-height:1.8;color:#333;margin-top:14px}
+    .from b{font-size:14px;color:#12395e}
+    .grand-box{margin:16px 0;padding:14px 20px;background:#eef5f9;border-left:4px solid #12395e;display:flex;justify-content:space-between;align-items:center}
+    .grand-box .lbl{font-size:14px;font-weight:700}
+    .grand-box .amt{font-size:26px;font-weight:800;color:#12395e;font-variant-numeric:tabular-nums}
+    table{width:100%;border-collapse:collapse;margin:12px 0}
+    th{background:#12395e;color:#fff;padding:7px 9px;font-size:11px;text-align:left}
+    th.r,td.r{text-align:right}
+    td{padding:6px 9px;border-bottom:1px solid #c9d6de;font-variant-numeric:tabular-nums;font-size:11px}
+    .nowrap{white-space:nowrap}
+    .mono{font-family:Consolas,monospace;font-size:10px;color:#1c5c93}
+    .mk{color:#b5502e;font-weight:700}
+    .sum{display:flex;justify-content:flex-end;margin-top:12px}
+    .sum table{width:480px}
+    .sum th{font-size:11px;padding:6px 9px}
+    .sum td{padding:6px 9px;font-size:12px;border-bottom:1px solid #c9d6de}
+    .sum .g td{border-top:2px solid #12395e;border-bottom:none;font-size:13px;font-weight:800;color:#12395e;padding-top:8px}
+    .sum .g td:last-child{font-size:17px}
+    .note{margin-top:18px;font-size:11px;color:#333;line-height:1.8;white-space:pre-wrap}
+    .taxnote{margin-top:12px;font-size:10px;color:#5a6b78}
+    .bank{margin-top:14px;padding:12px 16px;border:1px solid #c9d6de;border-radius:4px;font-size:11px;line-height:1.9}
+    .bank b{color:#12395e}
+    @media print{body{padding:12mm}}
+  </style></head><body>
+    <div class="doc-hd">
+      <div>
+        <div class="doc-title">請求書</div>
+        <div class="to">${esc(billToName(b))} <u>御中</u></div>
+        ${b.subject?`<div class="period">件名：${esc(b.subject)}</div>`:''}
+      </div>
+      <div class="doc-meta">
+        <div>請求番号 <b>${esc(b.no||'')}</b></div>
+        <div>請求日 <b>${esc(jpDate(b.date))}</b></div>
+        <div class="from">
+          <b>株式会社One Table Design</b><br>
+          <span style="font-size:10px;color:#5a6b78">登録番号：T7050001043342</span><br>
+          〒311-1301<br>茨城県東茨城郡大洗町港中央9番4号<br>
+          <span style="font-size:10px;color:#5a6b78">FishHack（鮮魚卸事業）</span>
+        </div>
+      </div>
+    </div>
+    <div class="grand-box">
+      <span class="lbl">ご請求金額（税込）</span>
+      <span class="amt">${yen(t.grand)}</span>
+    </div>
+    <table>
+      <thead><tr><th style="width:84px">日付</th><th style="width:80px">伝票</th><th>品名・内容</th><th class="r" style="width:60px">数量</th><th class="r" style="width:80px">単価</th><th class="r" style="width:90px">金額</th></tr></thead>
+      <tbody>${bodyRows}</tbody>
+    </table>
+    <div class="sum"><table>
+      <thead><tr><th>税率区分</th><th class="r">小計（税抜）</th><th class="r">消費税額</th><th class="r">合計（税込）</th></tr></thead>
+      <tbody>
+      ${(t.base8||!t.base10)?`<tr><td>8%対象（軽減税率）</td><td class="r">${yen(t.base8)}</td><td class="r">${yen(t.tax8)}</td><td class="r">${yen(t.base8+t.tax8)}</td></tr>`:''}
+      ${t.base10?`<tr><td>10%対象</td><td class="r">${yen(t.base10)}</td><td class="r">${yen(t.tax10)}</td><td class="r">${yen(t.base10+t.tax10)}</td></tr>`:''}
+      <tr class="g"><td>合計</td><td class="r">${yen(t.sub)}</td><td class="r">${yen(t.tax8+t.tax10)}</td><td class="r">${yen(t.grand)}</td></tr>
+      </tbody>
+    </table></div>
+    ${b.note?`<div class="note">${esc(b.note)}</div>`:''}
+    <div class="taxnote">※印は軽減税率（8%）対象品目です。</div>
+    <div class="bank">
+      <b>お振込先</b><br>
+      筑波銀行　大洗支店（店番 125）　普通 1047660<br>
+      口座名義：株式会社One Table Design<br>
+      <b style="color:#12395e">お支払期限：${esc(jpDate(b.due))}</b><br>
+      ※お手数ですが振込手数料は御社負担にてお願いいたします。
+    </div>
+  </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){toast('ポップアップを許可してください','err');return;}
+  w.document.write(html);w.document.close();
+  setTimeout(()=>{w.focus();w.print();},400);
+}
+
+/* ========== 品目マスタ ========== */
+function renderItems(){
+  const q=(document.getElementById('itemSearch').value||'').toLowerCase();
+  let rows=S.items.filter(it=>it.name.toLowerCase().includes(q));
+  document.getElementById('itemsCount').textContent=S.items.length+'種';
+  const tbl=document.getElementById('itemsTbl');
+  const body=rows.slice(0,400).map(it=>`<tr>
+    <td style="font-weight:600">${esc(it.name)}</td>
+    <td class="num">${it.count}回</td>
+    <td class="num">${it.price_avg?yen(it.price_avg):'—'}</td>
+    <td class="num muted">${it.price_min?yen(it.price_min):'—'}〜${it.price_max?yen(it.price_max):'—'}</td>
+    <td class="muted">${esc((it.origins||[]).slice(0,2).join('・'))}</td>
+    <td><span class="tag tag-${it.tax}">${it.tax}%</span></td>
+  </tr>`).join('');
+  tbl.innerHTML=`<thead><tr><th>品名</th><th class="num">実績</th><th class="num">平均単価</th><th class="num">単価幅</th><th>主な産地</th><th>税</th></tr></thead><tbody>${body}</tbody>`;
+}
+
+/* ========== 取引先 ========== */
+function renderClients(){
+  const list=clientList();
+  document.getElementById('clientsCount').textContent=list.length+'社';
+  const tbl=document.getElementById('clientsTbl');
+  // 各取引先の累計売上
+  const salesBy={};
+  S.deliveries.forEach(d=>{salesBy[d.client]=(salesBy[d.client]||0)+dTotal(d).sub;});
+  const body=list.map(c=>`<tr>
+    <td style="font-weight:600">${esc(c.name)}</td>
+    <td class="denpyo">${esc(c.prefix)}</td>
+    <td class="num">${c.delivery_count||0}件</td>
+    <td class="num">${yen(salesBy[c.id]||0)}</td>
+    <td class="right"><button class="btn btn-sm btn-ghost" data-id="${esc(c.id)}" onclick="openClientEdit(this.dataset.id)">編集</button></td>
+  </tr>`).join('');
+  tbl.innerHTML=`<thead><tr><th>取引先</th><th>伝票接頭辞</th><th class="num">納品数</th><th class="num">累計売上（税抜）</th><th></th></tr></thead><tbody>${body}</tbody>`;
+}
+
+/* ========== 取引先 追加・編集・削除 ========== */
+function openClientEdit(id){
+  document.getElementById('cmEditId').value=id||'';
+  const del=document.getElementById('cmDelBtn');
+  const info=document.getElementById('cmInfo');
+  const fields=['Name','Prefix','Addr','Tel','Fax','Staff','Open','Closing','Category','Memo'];
+  const keys ={Name:'name',Prefix:'prefix',Addr:'addr',Tel:'tel',Fax:'fax',Staff:'staff',Open:'open',Closing:'closing',Category:'category',Memo:'memo'};
+  if(id){
+    const c=S.clients[id];
+    document.getElementById('cmTitle').textContent='取引先を編集';
+    document.getElementById('cmShip').value=String(shipDays(id));
+    fields.forEach(f=>{document.getElementById('cm'+f).value=c[keys[f]]||'';});
+    document.getElementById('cmStores').value=(Array.isArray(c.stores)?c.stores.join('\n'):'');
+    const cnt=S.deliveries.filter(d=>d.client===id).length;
+    if(cnt>0){
+      del.style.display='none';
+      info.innerHTML=`この取引先には納品履歴が <b>${cnt}件</b> あります。履歴を守るため削除はできません（情報の変更は可能です）。`;
+    }else{
+      del.style.display='';
+      info.textContent='';
+    }
+  }else{
+    document.getElementById('cmTitle').textContent='取引先を追加';
+    document.getElementById('cmShip').value='0';
+    fields.forEach(f=>{document.getElementById('cm'+f).value='';});
+    document.getElementById('cmStores').value='';
+    del.style.display='none';
+    info.textContent='';
+  }
+  document.getElementById('clientModal').classList.add('on');
+  setTimeout(()=>document.getElementById('cmName').focus(),50);
+}
+
+async function saveClient(){
+  const id=document.getElementById('cmEditId').value;
+  const name=document.getElementById('cmName').value.trim();
+  let prefix=document.getElementById('cmPrefix').value.trim().toUpperCase();
+  if(!name){toast('取引先名を入力してください','err');return;}
+  if(!/^[A-Z]{2,5}$/.test(prefix)){toast('接頭辞は英字2〜5文字で入力してください','err');return;}
+  const dup=Object.keys(S.clients).find(cid=>cid!==id&&(S.clients[cid].prefix||'').toUpperCase()===prefix);
+  if(dup){toast('接頭辞「'+prefix+'」は既に「'+S.clients[dup].name+'」で使われています','err');return;}
+  const detail={
+    name,prefix,
+    addr:document.getElementById('cmAddr').value.trim()||'',
+    tel:document.getElementById('cmTel').value.trim()||'',
+    fax:document.getElementById('cmFax').value.trim()||'',
+    staff:document.getElementById('cmStaff').value.trim()||'',
+    open:document.getElementById('cmOpen').value||'',
+    closing:document.getElementById('cmClosing').value||'',
+    category:document.getElementById('cmCategory').value.trim()||'',
+    memo:document.getElementById('cmMemo').value.trim()||'',
+    ship_before:+document.getElementById('cmShip').value,
+    stores:document.getElementById('cmStores').value.split('\n').map(s=>s.trim()).filter(s=>s)
+  };
+  try{
+    if(id){
+      await db.ref('fishhack/clients/'+id).update(detail);
+      toast('取引先を更新しました','ok');
+    }else{
+      let base=name.replace(/[^\w\u3040-\u30ff\u4e00-\u9fff]/g,'_').slice(0,30)||('client_'+Date.now());
+      let newId=base,n=2;
+      while(S.clients[newId]){newId=base+'_'+n;n++;}
+      await db.ref('fishhack/clients/'+newId).set({...detail,delivery_count:0});
+      toast('取引先「'+name+'」を追加しました','ok');
+    }
+    closeModal('clientModal');
+  }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
+}
+
+async function deleteClient(){
+  const id=document.getElementById('cmEditId').value;
+  if(!id)return;
+  const c=S.clients[id];
+  const cnt=S.deliveries.filter(d=>d.client===id).length;
+  if(cnt>0){toast('納品履歴があるため削除できません','err');return;}
+  if(!confirm('取引先「'+c.name+'」を削除しますか？\nこの操作は取り消せません。'))return;
+  try{
+    await db.ref('fishhack/clients/'+id).remove();
+    toast('取引先を削除しました','ok');
+    closeModal('clientModal');
+  }catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
+}
+
+/* ========== 相場 ========== */
+function priceSeries(name){
+  const by={};
+  S.deliveries.forEach(d=>{
+    if(!d.date)return;
+    (d.items||[]).forEach(it=>{
+      if(it.name===name&&it.price){const ym=d.date.slice(0,7);(by[ym]=by[ym]||[]).push(it.price);}
+    });
+  });
+  return Object.keys(by).sort().map(ym=>({ym,avg:Math.round(by[ym].reduce((a,b)=>a+b,0)/by[ym].length),n:by[ym].length}));
+}
+function renderBoard(){
+  const q=(document.getElementById('boardSearch').value||'').toLowerCase();
+  const rows=S.items.filter(it=>it.count>=3&&it.name!=='配送料'&&it.name.toLowerCase().includes(q)).slice(0,120);
+  const tbl=document.getElementById('boardTbl');
+  const body=rows.map(it=>{
+    const ser=priceSeries(it.name);
+    const spark=sparkSvg(ser.map(s=>s.avg),120,30);
+    const last=ser.length?ser[ser.length-1]:null;
+    const first=ser.length?ser[0]:null;
+    let trend='';
+    if(first&&last&&ser.length>1){
+      const diff=last.avg-first.avg;
+      const pct=Math.round(diff/first.avg*100);
+      trend=diff===0?'<span class="muted">±0</span>':
+        diff>0?`<span style="color:var(--rust)">▲${pct}%</span>`:`<span style="color:var(--kelp)">▼${Math.abs(pct)}%</span>`;
+    }
+    return `<tr data-name="${esc(it.name)}" onclick="openBoard(this.dataset.name)" style="cursor:pointer">
+      <td style="font-weight:600">${esc(it.name)}</td>
+      <td>${spark}</td>
+      <td class="num">${last?yen(last.avg):'—'}</td>
+      <td class="num">${trend}</td>
+      <td class="num muted">${it.count}回</td>
+    </tr>`;
+  }).join('');
+  tbl.innerHTML=`<thead><tr><th>品名</th><th style="width:140px">推移</th><th class="num">直近平均</th><th class="num">増減</th><th class="num">実績</th></tr></thead><tbody>${body}</tbody>`;
+}
+function sparkSvg(vals,w,h){
+  if(!vals||vals.length<2)return '<span class="muted">—</span>';
+  const min=Math.min(...vals),max=Math.max(...vals),range=max-min||1;
+  const step=w/(vals.length-1);
+  const pts=vals.map((v,i)=>`${(i*step).toFixed(1)},${(h-4-((v-min)/range)*(h-8)).toFixed(1)}`).join(' ');
+  const last=vals[vals.length-1],lx=w,ly=(h-4-((last-min)/range)*(h-8)).toFixed(1);
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w+4} ${h}">
+    <polyline points="${pts}" fill="none" stroke="var(--tide)" stroke-width="1.6"/>
+    <circle cx="${lx}" cy="${ly}" r="2.4" fill="var(--sea)"/></svg>`;
+}
+function openBoard(name){
+  const ser=priceSeries(name);
+  document.getElementById('bmTitle').textContent=name+' の相場推移';
+  const big=sparkSvg(ser.map(s=>s.avg),560,120);
+  const rows=ser.slice().reverse().map(s=>`<tr><td>${s.ym}</td><td class="num">${yen(s.avg)}</td><td class="num muted">${s.n}件</td></tr>`).join('');
+  document.getElementById('bmBody').innerHTML=`
+    <div style="background:var(--foam);border-radius:8px;padding:16px;margin-bottom:16px">${big.replace('class="spark"','style="width:100%;height:120px"')}</div>
+    <table class="list"><thead><tr><th>月</th><th class="num">平均単価</th><th class="num">取引数</th></tr></thead><tbody>${rows}</tbody></table>`;
+  document.getElementById('boardModal').classList.add('on');
+}
+
+/* ========== 集計ダッシュボード ========== */
+// 会計年度: 10月始まり〜9月締め。締めの年で呼ぶ。
+// 2025-10〜2026-09 は「2026年度」
+function fiscalYear(ymd){
+  if(!ymd)return null;
+  const y=parseInt(ymd.slice(0,4),10),m=parseInt(ymd.slice(5,7),10);
+  return m>=10?y+1:y;
+}
+const FY_MONTHS=[10,11,12,1,2,3,4,5,6,7,8,9]; // 表示順（10月始まり）
+
+function renderDash(){
+  try{renderDashDaily();}catch(e){console.error(e);}
+  // 会計年度セレクトを用意
+  const fySel=document.getElementById('dashFy');
+  const fySet=new Set();
+  S.deliveries.forEach(d=>{const fy=fiscalYear(d.date);if(fy!=null)fySet.add(fy);});
+  const fyList=[...fySet].sort((a,b)=>b-a);
+  const curFy=fiscalYear(todayStr());
+  if(!fySel.dataset.built||fySel.options.length!==fyList.length){
+    fySel.innerHTML=fyList.map(fy=>`<option value="${fy}">${fy}年度</option>`).join('');
+    fySel.dataset.built='1';
+    if(fyList.includes(curFy))fySel.value=curFy;
+  }
+  const selFy=parseInt(fySel.value||curFy,10);
+  // 金額基準：税込（請求額＝Excel集計と同じ）/ 税抜
+  const gross=(document.getElementById('dashBasis')||{}).value!=='net';
+  const BL=gross?'税込':'税抜';
+  const amt=d=>{const t=dTotal(d);return gross?t.grand:t.sub;};
+
+  // 全体統計
+  const now=new Date();const thisYm=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  let grandTotal=0,thisMonth=0;const clientSalesAll={};
+  S.deliveries.forEach(d=>{
+    const t=amt(d);grandTotal+=t;
+    clientSalesAll[d.client]=(clientSalesAll[d.client]||0)+t;
+    if(d.date&&d.date.slice(0,7)===thisYm)thisMonth+=t;
+  });
+  // 選択年度の売上
+  let fyTotal=0;
+  S.deliveries.forEach(d=>{if(fiscalYear(d.date)===selFy)fyTotal+=amt(d);});
+  document.getElementById('dashStats').innerHTML=`
+    <div class="stat"><div class="k">今月の売上（${BL}）</div><div class="v">${yen(thisMonth)}</div></div>
+    <div class="stat"><div class="k">${selFy}年度 売上（${BL}）</div><div class="v">${yen(fyTotal)}</div></div>
+    <div class="stat"><div class="k">累計売上（全期間・${BL}）</div><div class="v">${yen(grandTotal)}</div></div>
+    <div class="stat"><div class="k">納品件数</div><div class="v">${S.deliveries.length.toLocaleString()}<small> 件</small></div></div>`;
+
+  // ===== クロス集計: 取引先 × 月（選択年度） =====
+  document.getElementById('crossTitle').textContent=`取引先 × 月 クロス集計（${selFy}年度・${BL}）`;
+  // cross[client][month] = 合計（税込 or 税抜）
+  const cross={};const monthTotals={};FY_MONTHS.forEach(m=>monthTotals[m]=0);
+  const clientYearTotal={};
+  S.deliveries.forEach(d=>{
+    if(fiscalYear(d.date)!==selFy)return;
+    const m=parseInt(d.date.slice(5,7),10);
+    const t=amt(d);
+    if(!cross[d.client])cross[d.client]={};
+    cross[d.client][m]=(cross[d.client][m]||0)+t;
+    monthTotals[m]+=t;
+    clientYearTotal[d.client]=(clientYearTotal[d.client]||0)+t;
+  });
+  // 年度内で売上がある取引先を年間合計の降順で
+  const activeClients=Object.keys(cross).sort((a,b)=>(clientYearTotal[b]||0)-(clientYearTotal[a]||0));
+  window._crossCache={selFy,cross,monthTotals,clientYearTotal,activeClients,BL}; // CSV用
+
+  const head=`<thead><tr><th style="position:sticky;left:0;background:#f4f8fa;z-index:2">取引先</th>`
+    +FY_MONTHS.map(m=>`<th class="num">${m}月</th>`).join('')
+    +`<th class="num" style="border-left:2px solid var(--line-strong)">年間計</th></tr></thead>`;
+  const rows=activeClients.map(cid=>{
+    const nm=(S.clients[cid]||{}).name||cid;
+    const cells=FY_MONTHS.map(m=>{
+      const v=cross[cid][m]||0;
+      return `<td class="num ${v?'':'muted'}">${v?Math.round(v).toLocaleString():'·'}</td>`;
+    }).join('');
+    return `<tr><td style="font-weight:600;position:sticky;left:0;background:var(--paper);z-index:1">${esc(nm)}</td>${cells}<td class="num" style="font-weight:700;color:var(--sea);border-left:2px solid var(--line-strong)">${yen(clientYearTotal[cid])}</td></tr>`;
+  }).join('');
+  const foot=`<tfoot><tr><td style="font-weight:700;position:sticky;left:0;background:#f4f8fa">月計</td>`
+    +FY_MONTHS.map(m=>`<td class="num" style="font-weight:700;border-top:2px solid var(--line-strong)">${monthTotals[m]?Math.round(monthTotals[m]).toLocaleString():'·'}</td>`).join('')
+    +`<td class="num" style="font-weight:800;color:var(--sea);border-top:2px solid var(--line-strong);border-left:2px solid var(--line-strong)">${yen(fyTotal)}</td></tr></tfoot>`;
+  document.getElementById('dashCross').innerHTML=head+`<tbody>${rows}</tbody>`+foot;
+
+  // ===== 月 × 年度 比較（Excelの「行=月 / 列=年度」ピボットと同じ形） =====
+  const fyAsc=[...fyList].sort((a,b)=>a-b);
+  const ym={};const fyTot={};let allTot=0;
+  S.deliveries.forEach(d=>{
+    const fy=fiscalYear(d.date);if(fy==null)return;
+    const m=parseInt(d.date.slice(5,7),10);const v=amt(d);
+    ym[m]=ym[m]||{};ym[m][fy]=(ym[m][fy]||0)+v;
+    fyTot[fy]=(fyTot[fy]||0)+v;allTot+=v;
+  });
+  document.getElementById('dashYearCmpTitle').textContent=`月 × 年度 比較（${BL}）`;
+  const ycHead=`<thead><tr><th>月</th>${fyAsc.map(fy=>`<th class="num">${fy}年度</th>`).join('')}<th class="num" style="border-left:2px solid var(--line-strong)">総計</th></tr></thead>`;
+  const ycRows=FY_MONTHS.map(m=>{
+    const r=ym[m]||{};const rt=Object.values(r).reduce((a,b)=>a+b,0);
+    return `<tr><td class="nowrap" style="font-weight:600">${m}月</td>${fyAsc.map(fy=>`<td class="num ${r[fy]?'':'muted'}">${r[fy]?Math.round(r[fy]).toLocaleString():'·'}</td>`).join('')}<td class="num" style="font-weight:700;border-left:2px solid var(--line-strong)">${rt?Math.round(rt).toLocaleString():'·'}</td></tr>`;
+  }).join('');
+  const ycFoot=`<tfoot><tr><td style="font-weight:700">総計</td>${fyAsc.map(fy=>`<td class="num" style="font-weight:700;border-top:2px solid var(--line-strong)">${Math.round(fyTot[fy]||0).toLocaleString()}</td>`).join('')}<td class="num" style="font-weight:800;color:var(--sea);border-top:2px solid var(--line-strong);border-left:2px solid var(--line-strong)">${yen(allTot)}</td></tr></tfoot>`;
+  document.getElementById('dashYearCmp').innerHTML=ycHead+`<tbody>${ycRows}</tbody>`+ycFoot;
+
+  // 月別（選択年度、棒グラフ）
+  const maxM=Math.max(1,...Object.values(monthTotals));
+  const mrows=FY_MONTHS.map(m=>{
+    const v=monthTotals[m];const bar=Math.min(100,v/maxM*100);
+    // 会計年度の月表示（10-12月は前年、1-9月は当年＝締めの年）
+    const dispYear=m>=10?selFy-1:selFy;
+    return `<tr><td class="nowrap">${dispYear}/${String(m).padStart(2,'0')}</td>
+      <td style="width:50%"><div style="background:var(--foam);border-radius:4px;height:16px"><div style="width:${bar}%;height:100%;background:linear-gradient(90deg,var(--tide),var(--sea-lit));border-radius:4px"></div></div></td>
+      <td class="num nowrap" style="font-weight:700">${yen(v)}</td></tr>`;
+  }).join('');
+  document.getElementById('dashMonthly').innerHTML=`<thead><tr><th>月</th><th>構成</th><th class="num">売上（${BL}）</th></tr></thead><tbody>${mrows}</tbody>`;
+
+  // 取引先別 累計（全期間）
+  const crows=Object.keys(clientSalesAll).sort((a,b)=>clientSalesAll[b]-clientSalesAll[a]).map((cid,i)=>{
+    const nm=(S.clients[cid]||{}).name||cid;
+    return `<tr><td class="num muted" style="width:30px">${i+1}</td><td style="font-weight:600">${esc(nm)}</td><td class="num nowrap">${yen(clientSalesAll[cid])}</td></tr>`;
+  }).join('');
+  document.getElementById('dashClients').innerHTML=`<thead><tr><th></th><th>取引先</th><th class="num">累計売上（${BL}）</th></tr></thead><tbody>${crows}</tbody>`;
+}
+
+/* ========== Excel突合・取込 ========== */
+// Excelの店名 → アプリの取引先ID（伝票接頭辞と両方一致したときだけ取込対象）
+const XL_NAME_MAP={
+  'COLK':'COLK','cable':'Cable','BLEU×BLEU':'BLUE_BLEU','スタイルオマ':'stile_oma',
+  'リストランテ勘十郎':'リストランテ勘十郎','ときわ邸M-GARDEN':'ときわ邸_M-GARDEN','ウエストヒルズ':'ウエストヒルズ',
+  '極楽湯水戸店':'極楽湯_水戸店','極楽湯和光店':'極楽湯_和光店','極楽湯本店':'極楽湯_柏川口水戸','極楽湯蛸フェアー':'極楽湯_柏川口水戸',
+  "Doggy'sCoastOarai":'Doggy_s_Coast_Oarai','Lame':'Lame','ARIATERRA':'ARIATERRA','清香庵':'清香庵'
+};
+let _xl=null;
+function xlNorm(s){return String(s||'').replace(/[\s　]/g,'');}
+function xlKey(no){const m=String(no||'').trim().match(/^([A-Za-z]+)0*(\d+)[A-Za-z]*$/);return m?m[1].toUpperCase()+parseInt(m[2],10):null;}
+function xlLib(){
+  if(window.XLSX)return Promise.resolve();
+  return new Promise((ok,ng)=>{const sc=document.createElement('script');
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload=ok;sc.onerror=()=>ng(new Error('Excel読込ライブラリを取得できません'));document.head.appendChild(sc);});
+}
+async function xlLoad(file){
+  if(!file)return;
+  const out=document.getElementById('xlResult');out.innerHTML='<div class="muted">読み込み中…</div>';
+  try{
+    await xlLib();
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+    // 見出し行を各シートの先頭30行から探す（行位置・シート名・列名の多少の違いに対応）
+    const norm=x=>String(x==null?'':x).replace(/[\s　]/g,'');
+    const pick=(h,names)=>{for(const n of names){const i=h.indexOf(n);if(i>=0)return i;}return -1;};
+    let found=null;const seen=[];
+    for(const sn of wb.SheetNames){
+      let hit=null;
+      const aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:true});
+      for(let i=0;i<Math.min(30,aoa.length);i++){
+        const h=(aoa[i]||[]).map(norm);
+        const c={N:pick(h,['店名','取引先','取引先名']),No:pick(h,['納品番号','伝票番号','納品書番号']),A:pick(h,['請求額','金額','税込金額','合計']),
+          Fy:pick(h,['会計年度','年度']),D:pick(h,['請求月','納品日','日付']),M:pick(h,['月']),Y:pick(h,['年'])};
+        if(c.N>=0&&c.No>=0&&c.A>=0&&(c.D>=0||(c.M>=0&&c.Y>=0))){hit={sn,aoa,hr:i,c,n:aoa.length-i};break;}
+      }
+      if(hit){if(!found||hit.n>found.n)found=hit;continue;} // 行数が一番多いシートを採用（ピボットの詳細シートは除外）
+      seen.push(sn+'：'+((aoa.find(r=>r&&r.some(v=>v!=null))||[]).filter(v=>v!=null).slice(0,6).join(' / ')||'（空）'));
+    }
+    if(!found)throw new Error('「店名・納品番号・請求額」の見出しがあるシートが見つかりません。読めたシート → '+seen.join('　｜　'));
+    const {aoa,hr,c}=found;
+    const rows=[];
+    for(let i=hr+1;i<aoa.length;i++){
+      const r=aoa[i];if(!r)continue;
+      if(String(r[c.N]||'').startsWith('合計 /'))break;
+      let amt=r[c.A];if(typeof amt==='string')amt=parseFloat(amt.replace(/[,¥￥\s]/g,''));
+      if(typeof amt!=='number'||!isFinite(amt)||!amt)continue;
+      if(c.Fy>=0&&!r[c.Fy])continue; // 会計年度が空の行＝消費税行などは除外
+      const key=xlKey(r[c.No]);if(!key)continue;
+      let y=null,m=null;
+      if(c.Y>=0&&c.M>=0&&r[c.Y]&&r[c.M]){y=parseInt(r[c.Y],10);m=parseInt(r[c.M],10);}
+      if((!y||!m)&&c.D>=0){const v=r[c.D];
+        if(v instanceof Date){const d=new Date(v.getTime()+12*3600e3);y=d.getFullYear();m=d.getMonth()+1;}
+        else if(typeof v==='number'&&v>20000){const d=new Date(Math.round((v-25569)*864e5)+12*3600e3);y=d.getUTCFullYear();m=d.getUTCMonth()+1;}
+        else if(typeof v==='string'){const mm=v.match(/(\d{4})\D+(\d{1,2})/);if(mm){y=+mm[1];m=+mm[2];}}}
+      if(!y||!m)continue;
+      const fy=(c.Fy>=0&&parseInt(r[c.Fy],10))||(m>=10?y+1:y);
+      rows.push({name:String(r[c.N]),no:String(r[c.No]).trim(),key,amt:Math.round(amt),fy,ym:y+'-'+String(m).padStart(2,'0')});
+    }
+    if(!rows.length)throw new Error('シート「'+found.sn+'」は見つかりましたが、取り込める行がありません');
+    _xl={rows};
+    const fys=[...new Set(rows.map(r=>r.fy))].filter(Boolean).sort((a,b)=>b-a);
+    const sel=document.getElementById('xlFy');
+    sel.innerHTML=fys.map(f=>`<option value="${f}">${f}年度</option>`).join('')+'<option value="all">全期間</option>';
+    const cur=parseInt(document.getElementById('dashFy').value,10);if(fys.includes(cur))sel.value=cur;
+    sel.onchange=xlRender;
+    xlRender();
+  }catch(e){console.error(e);out.innerHTML=`<div style="color:#b3261e">${esc(e.message)}</div>`;}
+}
+function xlRender(){
+  const out=document.getElementById('xlResult');if(!_xl){out.innerHTML='';return;}
+  const f=document.getElementById('xlFy').value;
+  const rows=_xl.rows.filter(r=>f==='all'||r.fy===parseInt(f,10));
+  const pre2c={};Object.keys(S.clients).forEach(id=>{const p=(S.clients[id].prefix||'').toUpperCase();if(p)pre2c[p]=id;});
+  const app={};S.deliveries.forEach(d=>{const k=xlKey(d.denpyo);if(k)(app[k]=app[k]||[]).push(d);});
+  const grp={};rows.forEach(r=>(grp[r.key]=grp[r.key]||[]).push(r));
+  const add=[],diff=[],skip=[];
+  Object.keys(grp).forEach(k=>{
+    const rs=grp[k];const xt=rs.reduce((a,r)=>a+r.amt,0);
+    const pre=k.match(/^[A-Z]+/)[0];const cidP=pre2c[pre];const cidN=XL_NAME_MAP[xlNorm(rs[0].name)];
+    if(app[k]){
+      const at=app[k].reduce((a,d)=>a+dTotal(d).grand,0);
+      if(Math.abs(at-xt)>10)diff.push({k,rs,xt,at,ds:app[k]});
+    }else if(cidP&&cidN&&cidP===cidN){rs.forEach(r=>add.push({...r,cid:cidP}));}
+    else skip.push({k,rs,xt,why:!cidP?'接頭辞がアプリに無い':!cidN?'店名の対応なし':'店名と接頭辞の取引先が不一致'});
+  });
+  add.sort((a,b)=>a.ym.localeCompare(b.ym)||a.no.localeCompare(b.no));
+  diff.sort((a,b)=>a.rs[0].ym.localeCompare(b.rs[0].ym));
+  _xl.add=add;
+  const cn=id=>esc((S.clients[id]||{}).name||id);
+  const addSum=add.reduce((a,r)=>a+r.amt,0);
+  let h=`<h3 style="margin:6px 0">① アプリに無い伝票：${add.length}件（税込 ${yen(addSum)}）</h3>`;
+  if(add.length){
+    h+=`<div style="overflow-x:auto"><table class="list"><thead><tr><th>請求月</th><th>伝票番号</th><th>取引先</th><th class="num">請求額（税込）</th></tr></thead><tbody>`
+      +add.map(r=>`<tr><td>${r.ym}</td><td class="denpyo">${esc(r.no)}</td><td>${cn(r.cid)}</td><td class="num">${yen(r.amt)}</td></tr>`).join('')
+      +`</tbody></table></div><div style="margin:10px 0 18px"><button class="btn" onclick="xlImport()">この${add.length}件をアプリに追加</button></div>`;
+  }else h+='<div class="muted" style="margin-bottom:14px">ありません</div>';
+  h+=`<h3 style="margin:6px 0">② 金額が違う伝票：${diff.length}件（一覧のみ・アプリ側で修正してください）</h3>`;
+  if(diff.length){
+    h+=`<div style="overflow-x:auto"><table class="list"><thead><tr><th>請求月</th><th>伝票番号（Excel）</th><th>取引先</th><th class="num">Excel</th><th class="num">アプリ</th><th class="num">差</th><th>アプリの登録</th></tr></thead><tbody>`
+      +diff.map(x=>{const dup=x.ds.length>1&&x.ds.every(d=>d.denpyo===x.ds[0].denpyo);
+        return `<tr><td>${x.rs[0].ym}</td><td class="denpyo">${x.rs.map(r=>esc(r.no)).join('<br>')}</td><td>${cn(x.ds[0].client)}</td>
+        <td class="num">${yen(x.xt)}</td><td class="num">${yen(x.at)}</td><td class="num" style="font-weight:700;color:${x.at<x.xt?'#b3261e':'#1b6b3a'}">${(x.at-x.xt>0?'+':'')+Math.round(x.at-x.xt).toLocaleString()}</td>
+        <td style="font-size:12px">${x.ds.map(d=>`<a href="javascript:void 0" data-key="${esc(d._key||'')}" onclick="openEditDelivery(this.dataset.key)">${esc(d.denpyo)} ${esc(d.date||'')}</a>`).join('<br>')}${dup?'<br><b style="color:#b3261e">同じ番号が2件（二重登録？）</b>':''}</td></tr>`;}).join('')
+      +`</tbody></table></div>`;
+  }else h+='<div class="muted">ありません</div>';
+  if(skip.length){
+    h+=`<h3 style="margin:18px 0 6px">③ 取引先を特定できず取り込まない伝票：${skip.length}件</h3><div style="overflow-x:auto"><table class="list"><thead><tr><th>請求月</th><th>伝票番号</th><th>Excel店名</th><th class="num">請求額</th><th>理由</th></tr></thead><tbody>`
+      +skip.map(x=>`<tr><td>${x.rs[0].ym}</td><td class="denpyo">${x.rs.map(r=>esc(r.no)).join('<br>')}</td><td>${esc(x.rs[0].name)}</td><td class="num">${yen(x.xt)}</td><td class="muted" style="font-size:12px">${x.why}</td></tr>`).join('')
+      +`</tbody></table></div>`;
+  }
+  out.innerHTML=h;
+}
+// 税込額 g に最も近くなる税抜額（8%・切り捨て）を求める
+function xlNet(g){let t=Math.round(g/1.08);for(const c of [t,t-1,t+1,t-2,t+2])if(c+Math.floor(c*0.08)===g)return c;return t;}
+async function xlImport(){
+  const add=(_xl&&_xl.add)||[];if(!add.length)return;
+  if(!db){toast('Firebase未接続','err');return;}
+  if(!confirm(`${add.length}件の伝票を「Excel取込分」としてアプリに追加します。よろしいですか？`))return;
+  try{
+    const upd={};const cnt={};const base=Date.now();
+    add.forEach((r,i)=>{
+      const t=xlNet(r.amt);
+      upd['dx'+base+'_'+String(i).padStart(3,'0')]={client:r.cid,store:null,date:r.ym+'-01',denpyo:r.no,gyomu:null,pay:null,
+        items:[{qty:1,name:'Excel取込分',origin:'',price:t,disc:0,total:t,tax:8}],created:base,source:'excel'};
+      cnt[r.cid]=(cnt[r.cid]||0)+1;
+    });
+    await db.ref('fishhack/deliveries').update(upd);
+    for(const cid of Object.keys(cnt)){const c=S.clients[cid]||{};await db.ref('fishhack/clients/'+cid+'/delivery_count').set((c.delivery_count||0)+cnt[cid]);}
+    toast(add.length+'件を追加しました','ok');
+    setTimeout(xlRender,800);
+  }catch(e){console.error(e);toast('追加失敗：'+e.message,'err');}
+}
+
+/* クロス集計CSV出力 */
+
+/* ========== 日別売上（集計画面） ========== */
+function renderDashDaily(){
+  const mEl=document.getElementById('dashDailyMonth');if(!mEl)return;
+  if(!mEl.value)mEl.value=todayStr().slice(0,7);
+  const ym=mEl.value;
+  const gross=(document.getElementById('dashBasis')||{}).value!=='net';
+  const BL=gross?'税込':'税抜';
+  const amt=d=>{const t=dTotal(d);return gross?t.grand:t.sub;};
+  const y=+ym.slice(0,4),m=+ym.slice(5,7),last=new Date(y,m,0).getDate();
+  const W='日月火水木金土';
+  const by={};let excel=0,excelN=0;
+  S.deliveries.forEach(d=>{
+    if(!d.date||d.date.slice(0,7)!==ym)return;
+    if(d.source==='excel'){excel+=amt(d);excelN++;return;}
+    const k=d.date.slice(0,10);
+    if(!by[k])by[k]={sum:0,n:0,clients:{}};
+    by[k].sum+=amt(d);by[k].n++;
+    const nm=(S.clients[d.client]||{}).name||d.client;by[k].clients[nm]=(by[k].clients[nm]||0)+amt(d);
+  });
+  const rows=[];let total=0,cnt=0,days=0,max=0;
+  for(let i=1;i<=last;i++){
+    const k=ym+'-'+String(i).padStart(2,'0');const v=by[k]||{sum:0,n:0,clients:{}};
+    rows.push({k,w:W[new Date(y,m-1,i).getDay()],...v});total+=v.sum;cnt+=v.n;if(v.n)days++;if(v.sum>max)max=v.sum;
+  }
+  window._dailyCache={ym,BL,rows,total,cnt};
+  document.getElementById('dashDailyTitle').textContent=`日別売上（${y}年${m}月・${BL}）`;
+  const today=todayStr();
+  const body=rows.filter(r=>r.k<=today||r.n).map(r=>{
+    const wc=r.w==='日'?'color:#c0392b':r.w==='土'?'color:#2c6fb0':'';
+    const cl=Object.entries(r.clients).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`${n} ${Math.round(v).toLocaleString()}`).join('、');
+    const bar=max?`<div style="height:8px;border-radius:3px;background:var(--line,#dde5ea);width:120px;overflow:hidden"><div style="height:100%;width:${r.sum/max*100}%;background:#1f7a8c"></div></div>`:'';
+    return `<tr class="${r.n?'':'muted'}"><td>${+r.k.slice(8)}日 <span style="${wc}">${r.w}</span></td><td class="num">${r.n||'·'}</td><td class="num">${r.n?yen(r.sum):'·'}</td><td>${bar}</td><td style="font-size:12px;white-space:normal">${cl}</td></tr>`;
+  }).join('');
+  document.getElementById('dashDaily').innerHTML=`<thead><tr><th>日付</th><th class="num">件数</th><th class="num">売上</th><th></th><th>取引先</th></tr></thead><tbody>${body}</tbody>
+    <tfoot><tr style="font-weight:700"><td>月計</td><td class="num">${cnt}</td><td class="num">${yen(total)}</td><td colspan="2" style="font-size:12px">納品のあった日 ${days}日 ／ 1日あたり ${yen(days?total/days:0)}</td></tr></tfoot>`;
+  document.getElementById('dashDailyNote').textContent=excelN?`※ Excel取込分（月まとめ ${excelN}件・${yen(excel)}）は日付が月初にまとめて入っているため、日別には含めていません。`:'';
+}
+function exportDashDaily(){
+  const c=window._dailyCache;if(!c){toast('データがありません','err');return;}
+  const lines=['日付,曜日,件数,売上('+c.BL+'),取引先'];
+  c.rows.forEach(r=>lines.push([r.k,r.w,r.n,Math.round(r.sum),'"'+Object.keys(r.clients).join('・').replace(/"/g,'')+'"'].join(',')));
+  lines.push(['月計','',c.cnt,Math.round(c.total),''].join(','));
+  const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download=`FishHack_日別売上_${c.ym}_${c.BL}.csv`;a.click();URL.revokeObjectURL(url);
+  toast('CSVを出力しました','ok');
+}
+
+function exportCross(){
+  const c=window._crossCache;if(!c){toast('データがありません','err');return;}
+  const header=['取引先',...FY_MONTHS.map(m=>m+'月'),'年間計'];
+  const lines=[header.join(',')];
+  c.activeClients.forEach(cid=>{
+    const nm=((S.clients[cid]||{}).name||cid).replace(/,/g,' ');
+    const row=[nm,...FY_MONTHS.map(m=>Math.round(c.cross[cid][m]||0)),Math.round(c.clientYearTotal[cid]||0)];
+    lines.push(row.join(','));
+  });
+  const foot=['月計',...FY_MONTHS.map(m=>Math.round(c.monthTotals[m]||0)),Math.round(Object.values(c.monthTotals).reduce((a,b)=>a+b,0))];
+  lines.push(foot.join(','));
+  const bom='\uFEFF';
+  const blob=new Blob([bom+lines.join('\r\n')],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=`FishHack_集計_${c.selFy}年度_${c.BL||'税込'}.csv`;a.click();
+  URL.revokeObjectURL(url);
+  toast('CSVを出力しました','ok');
+}
+
+/* ========== 見積 ========== */
+const QT_NOTE_DEFAULT='鮮魚は水揚げ状況・相場により、価格・数量が変わる場合があります。';
+let qtEditKey=null;
+function addDays(ymd,n){const d=new Date(ymd+'T00:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function nextQuoteNo(ymd){
+  const base='Q'+(ymd||todayStr()).replace(/-/g,'').slice(2);
+  let max=0;
+  (S.quotes||[]).forEach(q=>{const m=String(q.no||'').match(new RegExp('^'+base+'-(\\d+)$'));if(m)max=Math.max(max,parseInt(m[1],10));});
+  return base+'-'+(max+1);
+}
+function onQtClientChange(){
+  const v=document.getElementById('qtClient').value;
+  document.getElementById('qtNameField').style.display=v==='__new'?'':'none';
+}
+function onQtDateChange(){
+  const d=document.getElementById('qtDate').value;
+  if(d)document.getElementById('qtExpire').value=addDays(d,7);
+  if(!qtEditKey)document.getElementById('qtNo').textContent=nextQuoteNo(d);
+}
+function addQtRow(preset){
+  const tb=document.getElementById('qtItems');
+  const tr=document.createElement('tr');
+  tr.innerHTML=`
+    <td><input type="number" class="num q-qty" step="0.01" placeholder="0" oninput="calcQtTotals()"></td>
+    <td><input type="text" class="q-unit" list="qtUnitList" placeholder="kg"></td>
+    <td><div class="suggest-wrap">
+      <input type="text" class="q-name" lang="ja" inputmode="text" placeholder="品名" autocomplete="off"
+        oninput="onQtNameInput(this)" onblur="setTimeout(()=>hideSuggest(this),150)" onkeydown="qtSuggestKey(event,this)">
+    </div></td>
+    <td><input type="text" class="q-origin" placeholder="産地"></td>
+    <td><input type="number" class="num q-price" placeholder="0" oninput="calcQtTotals()"></td>
+    <td><select class="q-tax" onchange="calcQtTotals()"><option value="8">8%</option><option value="10">10%</option></select></td>
+    <td class="rowtotal">¥0</td>
+    <td><button class="del" onclick="this.closest('tr').remove();calcQtTotals()">×</button></td>`;
+  tb.appendChild(tr);
+  if(preset){
+    tr.querySelector('.q-qty').value=preset.qty??'';
+    tr.querySelector('.q-unit').value=preset.unit??'';
+    tr.querySelector('.q-name').value=preset.name??'';
+    tr.querySelector('.q-origin').value=preset.origin??'';
+    tr.querySelector('.q-price').value=preset.price??'';
+    tr.querySelector('.q-tax').value=preset.tax??8;
+  }
+  calcQtTotals();
+}
+function qtCid(){const v=document.getElementById('qtClient').value;return v&&v!=='__new'?v:'';}
+function onQtNameInput(inp){
+  const q=inp.value.trim();
+  const wrap=inp.closest('.suggest-wrap');
+  let box=wrap.querySelector('.suggest');
+  if(!q){if(box)box.remove();return;}
+  const ql=q.toLowerCase();
+  const hits=S.items.filter(it=>it.name.toLowerCase().includes(ql)).slice(0,12);
+  if(!hits.length){if(box)box.remove();return;}
+  if(!box){box=document.createElement('div');box.className='suggest';wrap.appendChild(box);}
+  const cid=qtCid();
+  box.innerHTML=hits.map((it,i)=>{
+    const lp=latestPrice(it.name,cid);
+    return `<div class="suggest-item" data-i="${i}" onmousedown="pickQtSuggest(this)">
+      <span class="snm">${esc(it.name)}</span>
+      <span class="smeta">直近${lp?yen(lp):'—'} / ${it.count}回 / ${itemTax(it.name)}%</span>
+    </div>`;}).join('');
+  box._hits=hits; curSuggestIdx=-1;
+}
+function pickQtSuggest(el){
+  const box=el.closest('.suggest');const it=box._hits[parseInt(el.dataset.i,10)];
+  const tr=box.closest('tr');
+  tr.querySelector('.q-name').value=it.name;
+  const p=latestPrice(it.name,qtCid())||it.price_avg;
+  if(p)tr.querySelector('.q-price').value=p;
+  if(it.origins&&it.origins[0])tr.querySelector('.q-origin').value=it.origins[0];
+  tr.querySelector('.q-tax').value=itemTax(it.name);
+  box.remove(); calcQtTotals();
+  tr.querySelector('.q-qty').focus();
+}
+function qtSuggestKey(e,inp){
+  const box=inp.closest('.suggest-wrap').querySelector('.suggest');if(!box)return;
+  const items=[...box.querySelectorAll('.suggest-item')];
+  if(e.key==='ArrowDown'){e.preventDefault();curSuggestIdx=Math.min(curSuggestIdx+1,items.length-1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();curSuggestIdx=Math.max(curSuggestIdx-1,0);}
+  else if(e.key==='Enter'){e.preventDefault();if(curSuggestIdx>=0)pickQtSuggest(items[curSuggestIdx]);return;}
+  else return;
+  items.forEach((el,i)=>el.classList.toggle('sel',i===curSuggestIdx));
+}
+function readQtItems(){
+  return [...document.querySelectorAll('#qtItems tr')].map(tr=>{
+    const qty=parseFloat(tr.querySelector('.q-qty').value)||0;
+    const price=parseFloat(tr.querySelector('.q-price').value)||0;
+    return {tr,qty,unit:tr.querySelector('.q-unit').value.trim(),name:tr.querySelector('.q-name').value.trim(),
+      origin:tr.querySelector('.q-origin').value.trim(),price,
+      tax:parseInt(tr.querySelector('.q-tax').value,10)||8,total:Math.floor(qty*price)};
+  });
+}
+function quoteTotals(items,ship){
+  let sub=0,b8=0,b10=0;
+  items.forEach(r=>{if(!r.name)return;sub+=r.total;if(r.tax===8)b8+=r.total;else b10+=r.total;});
+  b10+=ship;
+  const tax8=Math.floor(b8*0.08),tax10=Math.floor(b10*0.10);
+  return {sub,tax8,tax10,ship,grand:sub+ship+tax8+tax10};
+}
+function calcQtTotals(){
+  const rows=readQtItems();
+  rows.forEach(r=>r.tr.querySelector('.rowtotal').textContent=yen(r.total));
+  const t=quoteTotals(rows,parseFloat(document.getElementById('qtShip').value)||0);
+  document.getElementById('qSub').textContent=yen(t.sub);
+  document.getElementById('qTax8').textContent=yen(t.tax8);
+  document.getElementById('qTax10').textContent=yen(t.tax10);
+  document.getElementById('qShipV').textContent=yen(t.ship);
+  document.getElementById('qGrand').textContent=yen(t.grand);
+  return t;
+}
+function qtToName(q){return q.client?((S.clients[q.client]||{}).name||q.client):(q.name||'');}
+function collectQuote(){
+  const sel=document.getElementById('qtClient').value;
+  const isNew=sel==='__new';
+  const name=document.getElementById('qtName').value.trim();
+  if(!sel){toast('宛先を選んでください','err');return null;}
+  if(isNew&&!name){toast('宛先名を入力してください','err');return null;}
+  const rows=readQtItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を1つ以上入力してください','err');return null;}
+  return {
+    no:document.getElementById('qtNo').textContent,
+    client:isNew?null:sel, name:isNew?name:null,
+    date:document.getElementById('qtDate').value,
+    expire:document.getElementById('qtExpire').value||null,
+    status:document.getElementById('qtStatus').value,
+    subject:document.getElementById('qtSubject').value.trim()||null,
+    terms:document.getElementById('qtTerms').value.trim()||null,
+    note:document.getElementById('qtNote').value.trim()||null,
+    ship:parseFloat(document.getElementById('qtShip').value)||0,
+    items:rows.map(r=>({qty:r.qty,unit:r.unit,name:r.name,origin:r.origin,price:r.price,tax:r.tax,total:r.total}))
+  };
+}
+async function saveQuote(){
+  const q=collectQuote(); if(!q)return;
+  if(!db){toast('Firebase未接続','err');return;}
+  try{
+    if(qtEditKey){
+      q.edited=Date.now();
+      await db.ref('fishhack/quotes/'+qtEditKey).update(q);
+    }else{
+      q.created=Date.now();
+      qtEditKey='q'+q.created;
+      await db.ref('fishhack/quotes/'+qtEditKey).set(q);
+    }
+    toast('見積を保存しました（'+q.no+'）','ok');
+    setQtEditMode();
+  }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
+}
+function setQtEditMode(){
+  document.getElementById('qtHd').textContent=qtEditKey?'見積情報（保存済みを編集中）':'見積情報（新規）';
+  document.getElementById('qtDelBtn').style.display=qtEditKey?'':'none';
+}
+function resetQuote(){
+  qtEditKey=null;
+  document.getElementById('qtItems').innerHTML='';
+  ['qtShip','qtSubject','qtTerms','qtName'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('qtNote').value=QT_NOTE_DEFAULT;
+  document.getElementById('qtStatus').value='作成';
+  document.getElementById('qtDate').value=todayStr();
+  onQtDateChange();
+  addQtRow(); setQtEditMode(); calcQtTotals();
+}
+function openQuote(key){
+  const q=(S.quotes||[]).find(x=>x._key===key); if(!q)return;
+  qtEditKey=key;
+  const sel=document.getElementById('qtClient');
+  sel.value=q.client&&S.clients[q.client]?q.client:'__new';
+  document.getElementById('qtName').value=q.client?'':(q.name||'');
+  onQtClientChange();
+  document.getElementById('qtDate').value=q.date||todayStr();
+  document.getElementById('qtExpire').value=q.expire||'';
+  document.getElementById('qtStatus').value=q.status||'作成';
+  document.getElementById('qtSubject').value=q.subject||'';
+  document.getElementById('qtTerms').value=q.terms||'';
+  document.getElementById('qtNote').value=q.note||'';
+  document.getElementById('qtShip').value=q.ship||'';
+  document.getElementById('qtNo').textContent=q.no||'—';
+  document.getElementById('qtItems').innerHTML='';
+  (q.items||[]).forEach(it=>addQtRow(it));
+  if(!(q.items||[]).length)addQtRow();
+  setQtEditMode(); calcQtTotals();
+  window.scrollTo(0,0);
+}
+async function deleteQuote(){
+  if(!qtEditKey)return;
+  if(!confirm('この見積を削除します。元に戻せません。よろしいですか？'))return;
+  try{await db.ref('fishhack/quotes/'+qtEditKey).remove();toast('見積を削除しました','ok');resetQuote();}
+  catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
+}
+function renderQuotes(){
+  const tbl=document.getElementById('qtTbl'); if(!tbl)return;
+  const kw=(document.getElementById('qtSearch').value||'').trim().toLowerCase();
+  const rows=(S.quotes||[]).filter(q=>{
+    if(!kw)return true;
+    const hay=[q.no,qtToName(q),q.subject,(q.items||[]).map(i=>i.name).join(' ')].join(' ').toLowerCase();
+    return hay.includes(kw);
+  }).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.created||0));
+  document.getElementById('qtCount').textContent=rows.length+'件';
+  if(!rows.length){
+    tbl.innerHTML='<tbody><tr><td style="padding:0"><div class="empty"><div class="big">📝</div><div class="msg">保存した見積はまだありません</div></div></td></tr></tbody>';
+    return;
+  }
+  const today=todayStr();
+  tbl.innerHTML=`<thead><tr><th>見積日</th><th>見積番号</th><th>宛先</th><th>品目</th><th>有効期限</th><th>状態</th><th class="num">合計</th></tr></thead><tbody>`+
+  rows.map(q=>{
+    const t=quoteTotals(q.items||[],q.ship||0);
+    const expired=q.expire&&q.expire<today&&(q.status==='作成'||q.status==='提出済');
+    return `<tr>
+      <td class="nowrap">${esc(q.date||'—')}</td>
+      <td class="denpyo" style="cursor:pointer;text-decoration:underline" data-key="${esc(q._key)}" onclick="openQuote(this.dataset.key)">${esc(q.no||'—')}</td>
+      <td>${esc(qtToName(q))}${q.client?'':'<span class="store-badge">新規先</span>'}</td>
+      <td class="muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((q.items||[]).map(i=>i.name).join('・'))}</td>
+      <td class="nowrap" style="${expired?'color:var(--rust);font-weight:700':''}">${esc(q.expire||'—')}${expired?' 期限切れ':''}</td>
+      <td class="nowrap">${esc(q.status||'作成')}</td>
+      <td class="num nowrap">${yen(t.grand)}</td></tr>`;
+  }).join('')+'</tbody>';
+}
+function quoteToDelivery(){
+  const sel=document.getElementById('qtClient').value;
+  if(!sel||sel==='__new'){toast('新規先は先に「取引先」タブで登録し、宛先を選び直してください','err');return;}
+  const rows=readQtItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を入力してください','err');return;}
+  const hasInput=readItems().some(r=>r.name);
+  if(hasInput&&!confirm('「納品書を作る」の入力中の内容を、この見積の内容で置き換えます。よろしいですか？'))return;
+  document.getElementById('nvClient').value=sel;
+  onClientChange();
+  document.getElementById('nvItems').innerHTML='';
+  rows.forEach(r=>addItemRow({qty:r.qty,name:r.name,origin:r.origin,price:r.price,disc:'',tax:r.tax}));
+  document.getElementById('nvShip').value=document.getElementById('qtShip').value||'';shipAuto=false;shipHand=true;document.getElementById('nvShipNote').textContent='';
+  document.getElementById('nvDate').value=todayStr();
+  calcTotals();
+  showPage('new');
+  toast('見積の内容を納品書に転記しました。数量を確認して保存してください','ok');
+}
+function printQuote(){
+  const q=collectQuote(); if(!q)return;
+  const t=quoteTotals(q.items,q.ship);
+  const nm=qtToName(q);
+  const rows=q.items.slice();
+  if(q.ship>0)rows.push({qty:1,unit:'式',name:'配送料',origin:'',price:q.ship,tax:10,total:q.ship});
+  const itemRows=rows.map(r=>`<tr>
+    <td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td><td>${esc(r.origin)}</td>
+    <td class="r">${qtyFmt(r.qty)}${r.unit?' '+esc(r.unit):''}</td><td class="r">${yen(r.price)}</td><td class="r">${yen(r.total)}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>見積書 ${esc(q.no)}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#0d1b2a;padding:16mm;font-size:12px}
+    .doc-hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #12395e;padding-bottom:12px;margin-bottom:16px}
+    .doc-title{font-size:26px;font-weight:800;letter-spacing:.3em;color:#12395e}
+    .doc-meta{text-align:right;font-size:12px;line-height:1.8}
+    .doc-meta b{font-size:15px}
+    .to{font-size:18px;font-weight:700;margin-bottom:4px}
+    .to u{text-underline-offset:4px}
+    .from{text-align:right;font-size:11px;line-height:1.7;color:#333}
+    .from b{font-size:13px;color:#12395e}
+    .cond{font-size:11.5px;line-height:1.9;margin-top:8px}
+    .cond span{display:inline-block;width:92px;color:#5a6b78}
+    .big{display:inline-flex;gap:24px;align-items:baseline;margin:14px 0 4px;padding:8px 16px;border:2px solid #12395e;border-radius:4px}
+    .big .l{font-size:13px;font-weight:700}
+    .big .v{font-size:24px;font-weight:800;color:#12395e;font-variant-numeric:tabular-nums}
+    table{width:100%;border-collapse:collapse;margin:14px 0}
+    th{background:#12395e;color:#fff;padding:7px 9px;font-size:11px;text-align:left}
+    th.r,td.r{text-align:right}
+    td{padding:7px 9px;border-bottom:1px solid #c9d6de;font-variant-numeric:tabular-nums}
+    .mk{color:#b5502e;font-weight:700}
+    .sum{display:flex;justify-content:flex-end;margin-top:10px}
+    .sum table{width:280px}
+    .sum td{border:none;padding:4px 9px}
+    .sum .g td{border-top:2px solid #12395e;font-size:17px;font-weight:800;color:#12395e;padding-top:8px}
+    .note{margin-top:18px;font-size:10.5px;color:#3a4b58;line-height:1.8;border-top:1px solid #c9d6de;padding-top:10px}
+    @media print{body{padding:12mm}}
+  </style></head><body>
+    <div class="doc-hd">
+      <div>
+        <div class="doc-title">御見積書</div>
+        <div style="margin-top:14px" class="to">${esc(nm)} <u>御中</u></div>
+        <div style="font-size:11px;color:#5a6b78">下記の通りお見積り申し上げます。</div>
+        <div class="cond">
+          ${q.subject?`<div><span>件名</span>${esc(q.subject)}</div>`:''}
+          ${q.terms?`<div><span>受渡条件</span>${esc(q.terms)}</div>`:''}
+          <div><span>有効期限</span>${esc(q.expire||'—')}</div>
+        </div>
+        <div class="big"><span class="l">御見積金額（税込）</span><span class="v">${yen(t.grand)}</span></div>
+      </div>
+      <div class="doc-meta">
+        <div>見積番号 <b>${esc(q.no)}</b></div>
+        <div>見積日 ${esc(q.date)}</div>
+        <div class="from" style="margin-top:12px">
+          <b>FishHack</b><br>大洗漁港 鮮魚卸<br>茨城県東茨城郡大洗町
+        </div>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>品名</th><th style="width:120px">産地</th><th class="r" style="width:80px">数量</th><th class="r" style="width:85px">単価</th><th class="r" style="width:95px">金額</th></tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <div class="sum"><table>
+      <tr><td>小計（税抜）</td><td class="r">${yen(t.sub+t.ship)}</td></tr>
+      ${t.tax8?`<tr><td>消費税 8%</td><td class="r">${yen(t.tax8)}</td></tr>`:''}
+      ${t.tax10?`<tr><td>消費税 10%</td><td class="r">${yen(t.tax10)}</td></tr>`:''}
+      <tr class="g"><td>合計</td><td class="r">${yen(t.grand)}</td></tr>
+    </table></div>
+    <div class="note">※印は軽減税率（8%）対象品目です。${q.note?'<br>'+esc(q.note):''}</div>
+  </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){toast('ポップアップを許可してください','err');return;}
+  w.document.write(html);w.document.close();
+  setTimeout(()=>{w.focus();w.print();},400);
+}
+
+/* ========== PDF / 印刷 ========== */
+function printDelivery(){
+  const cid=document.getElementById('nvClient').value;
+  if(!cid){toast('取引先を選んでください','err');return;}
+  const rows=readItems().filter(r=>r.name);
+  if(!rows.length){toast('品目を入力してください','err');return;}
+  const t=calcTotals();
+  const nm=(S.clients[cid]||{}).name||cid;
+  const ship=parseFloat(document.getElementById('nvShip').value)||0;
+  const date=document.getElementById('nvDate').value;
+  const denpyo=document.getElementById('nvDenpyo').textContent;
+  const gyomu=document.getElementById('nvGyomu').value||'';
+  const pay=document.getElementById('nvPay').value||'';
+  const store=(document.getElementById('nvStore')||{}).value||'';
+  // 配送料を品目行に統合
+  const allRows=rows.slice();
+  if(ship>0)allRows.push({qty:1,name:'配送料',origin:'',price:ship,disc:0,total:ship,tax:10});
+  // 表に配送料の行を入れるので、小計（税抜）にも配送料を含める（合計は変わらない）
+  printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows:allRows,t:{...t,sub:t.sub+ship}});
+}
+
+// 納品書PDFの共通生成関数
+function printDeliveryDoc({nm,store,date,denpyo,gyomu,pay,rows,t}){
+  // 店舗があれば「取引先名 ○○店 御中」にする（末尾が「店」なら付け足さない）
+  const storeLabel=store?(/店$/.test(store)?store:store+'店'):'';
+  const toName=storeLabel?(nm+' '+storeLabel):nm;
+  let itemRows=rows.map(r=>`<tr>
+    <td class="r">${qtyFmt(r.qty)}</td><td>${esc(r.name)}${r.tax===8?' <span class="mk">※</span>':''}</td>
+    <td>${esc(r.origin)}</td><td class="r">${yen(r.price)}</td>
+    <td class="r">${r.disc?('-'+yen(r.disc)):''}</td><td class="r">${yen(r.total)}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>納品書 ${denpyo}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#0d1b2a;padding:16mm;font-size:12px}
+    .doc-hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #12395e;padding-bottom:12px;margin-bottom:16px}
+    .doc-title{font-size:26px;font-weight:800;letter-spacing:.1em;color:#12395e}
+    .doc-meta{text-align:right;font-size:12px;line-height:1.8}
+    .doc-meta b{font-size:15px}
+    .to{font-size:18px;font-weight:700;margin-bottom:4px}
+    .to u{text-underline-offset:4px}
+    .from{text-align:right;font-size:11px;line-height:1.7;color:#333}
+    .from b{font-size:13px;color:#12395e}
+    table{width:100%;border-collapse:collapse;margin:14px 0}
+    th{background:#12395e;color:#fff;padding:7px 9px;font-size:11px;text-align:left}
+    th.r,td.r{text-align:right}
+    td{padding:7px 9px;border-bottom:1px solid #c9d6de;font-variant-numeric:tabular-nums}
+    .mk{color:#b5502e;font-weight:700}
+    .sum{display:flex;justify-content:flex-end;margin-top:10px}
+    .sum table{width:280px}
+    .sum td{border:none;padding:4px 9px}
+    .sum .g td{border-top:2px solid #12395e;font-size:17px;font-weight:800;color:#12395e;padding-top:8px}
+    .note{margin-top:18px;font-size:10px;color:#5a6b78;line-height:1.7}
+    .stamp{margin-top:24px;display:flex;justify-content:flex-end;gap:8px}
+    .stamp .box{width:104px;height:104px;border:1px solid #94a9b6;border-radius:4px;display:flex;align-items:flex-start;justify-content:center;font-size:11px;color:#94a9b6;padding-top:5px}
+    @media print{body{padding:12mm}}
+  </style></head><body>
+    <div class="doc-hd">
+      <div>
+        <div class="doc-title">納品書</div>
+        <div style="margin-top:14px" class="to">${esc(toName)} <u>御中</u></div>
+        <div style="font-size:11px;color:#5a6b78">下記の通り納品いたします。</div>
+      </div>
+      <div class="doc-meta">
+        <div>伝票番号 <b>${esc(denpyo)}</b></div>
+        <div>納品日 ${esc(date)}</div>
+        ${gyomu?`<div>業務 ${esc(gyomu)}</div>`:''}
+        ${pay?`<div>支払 ${esc(pay)}</div>`:''}
+        <div class="from" style="margin-top:12px">
+          <b>株式会社 One Table Design</b><br>FishHack（大洗漁港 鮮魚卸）<br>茨城県東茨城郡大洗町
+        </div>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th class="r" style="width:60px">数量</th><th>品名</th><th style="width:130px">産地</th><th class="r" style="width:80px">単価</th><th class="r" style="width:70px">割引</th><th class="r" style="width:90px">金額</th></tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <div class="sum"><table>
+      <tr><td>小計（税抜）</td><td class="r">${yen(t.sub)}</td></tr>
+      ${t.tax8?`<tr><td>消費税 8%</td><td class="r">${yen(t.tax8)}</td></tr>`:''}
+      ${t.tax10?`<tr><td>消費税 10%</td><td class="r">${yen(t.tax10)}</td></tr>`:''}
+      <tr class="g"><td>合計</td><td class="r">${yen(t.grand)}</td></tr>
+    </table></div>
+    <div class="note">※印は軽減税率（8%）対象品目です。</div>
+    <div class="stamp"><div class="box">受領印</div></div>
+  </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){toast('ポップアップを許可してください','err');return;}
+  w.document.write(html);w.document.close();
+  setTimeout(()=>{w.focus();w.print();},400);
+}
+
+/* ========== 発注カレンダー ==========
+   fishhack/orders/{key} = {client,store,date,items:[{name,qty,unit}],memo,confirmed,line:{text,at,gid,group,uid,name},delivery,created,edited}
+   LINEの自動返信役は line と created だけを書き込む。品目と納品日はここで読み取り、人が確認して保存する。 */
+let calYm='',calDay='',omKeys=[],ordToDelivery=[];
+const KANJI_NUM={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10,半:0.5};
+const ORD_UNIT='尾|本|杯|枚|匹|個|玉|束|袋|箱|樽|柵|丁|盛|つ|人前|切れ|切|パック|pc|p|ケース|cs|フィレ|kg|キロ|グラム|g|(?:特大|大|中|小)(?:サイズ|きめ)?(?=で|を|と|、|,|\\s|$|お願い)';
+/* 注文で使う漢字 → 品目マスタのカタカナ */
+const FISH_KANA=[['小鯛','コダイ'],['真鯛','マダイ'],['黒鯛','クロダイ'],['金目鯛','キンメダイ'],['金目','キンメダイ'],['甘鯛','アマダイ'],['鰤','ブリ'],['鰆','サワラ'],['鱸','スズキ'],['平目','ヒラメ'],['鮃','ヒラメ'],['真蛸','マダコ'],['蛸','マダコ'],['鯵','アジ'],['鰺','アジ'],['鯖','サバ'],['鰹','カツオ'],['鮟鱇','アンコウ'],['雲丹','ウニ'],['蛤','ハマグリ'],['浅利','アサリ'],['鮑','アワビ'],['牡蠣','カキ'],['帆立','ホタテ'],['太刀魚','タチウオ'],['伊勢海老','イセエビ'],['秋刀魚','サンマ'],['釜揚げしらす','釜揚げシラス'],['しらす','シラス'],['赤ムツ','アカムツ'],['赤むつ','アカムツ'],['から付きホタテ','殻付きホタテ'],['本マグロ','ホンマグロ'],['本鮪','ホンマグロ'],['鮪','マグロ'],['鮭','サーモン']];
+
+function ordNum(s){if(/^[0-9.]+$/.test(s))return parseFloat(s);if(KANJI_NUM[s]!=null)return KANJI_NUM[s];
+  const m=s.match(/^([一二三四五六七八九])?十([一二三四五六七八九])?$/);return m?(KANJI_NUM[m[1]]||1)*10+(KANJI_NUM[m[2]]||0):'';}
+
+/* LINEの文章から品目を読み取る */
+function parseOrderItems(text){
+  const out=[];let carry=''; // 品名だけの行。次の行が数量だけの時に使う
+  const n='[0-9]+(?:\\.[0-9]+)?|[一二三四五六七八九十]+|半';
+  const re=new RegExp('([^0-9、,\\n]*?)[\\s×xX*:・]*(?:('+n+')\\s*('+ORD_UNIT+')(?![a-zA-Z])|([0-9]{1,3})(?=\\s*(?:$|[、,\\s]|お願い|おねがい|よろしく|宜しく)))\\s*(卸し?|おろし)?','gi');
+  const clean=x=>x.replace(/^(?:[\s、,。.・!！と]|お世話になって?(?:おり)?ます|お疲れ様です|追加で?|あと|それと|本日|今日|明日|明後日|午前中?|午後|ちなみに?|納品(?:希望)?で?|希望で?|まで|頃|ごろ|分|は|に|で|の)+/,'')
+        .replace(/(?:を|は|が|で|[\s×xX*:・])+$/,'').replace(/^.*[。!！]\s*/,'').trim();
+  String(text||'').normalize('NFKC').split('\n').forEach(line=>{
+    if(/請求書|領収書|納品書|見積書|伝票|書類|写真|画像|電話|fax/i.test(line))return;
+    let l=line.replace(/[0-9]{1,2}\s*[\/月]\s*[0-9]{1,2}\s*日?(?:\s*[(（][日月火水木金土][)）])?|[0-9]{1,2}\s*日(?:\s*[(（][日月火水木金土][)）])?|[0-9]{1,2}\s*[:時]\s*(?:[0-9]{1,2}分?|半)?/g,' ');
+    // 「60g46切れ」は、60gが大きさ、46切れが数量
+    l=l.replace(/([0-9]+\s*(?:g|kg|グラム))\s*[×xX*の]?\s*([0-9]+\s*(?:切れ?|枚|尾|個|本|匹))/gi,(_,a,b)=>' '+a.replace(/[0-9]/g,c=>'０１２３４５６７８９'[c])+' '+b);
+    const before=out.length;
+    let m;re.lastIndex=0;
+    while((m=re.exec(l))){
+      let name=clean(m[1]);
+      if(!name&&out.length===before)name=carry;
+      name=name.normalize('NFKC');if(m[5]&&!/卸|おろし/.test(name))name+=' 卸';
+      if(!name||/(?:ひとつ|一つ)$/.test(name))continue;
+      let unit=(m[3]||'').toLowerCase();const sz=unit.match(/^(特大|大|中|小)/);if(sz){name+=' '+sz[1];unit='';}unit={キロ:'kg',グラム:'g',p:'パック',pc:'個',cs:'ケース',つ:'個'}[unit]||unit;
+      out.push({name,qty:ordNum(m[2]||m[4]),unit});
+    }
+    carry=out.length===before&&!/[?？。]|ます|です|ください/.test(line)?clean(l):'';
+  });
+  return out;
+}
+/* LINEの文章から納品日を読み取る（書かれていなければ空） */
+function parseOrderDate(text,at){
+  const t=String(text||'').normalize('NFKC');
+  const b=new Date(at||Date.now());
+  const base=b.getFullYear()+'-'+String(b.getMonth()+1).padStart(2,'0')+'-'+String(b.getDate()).padStart(2,'0');
+  const mk=(y,mo,d)=>{const x=new Date(y,mo,d);return x.getDate()===d?x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'):'';};
+  let m=t.match(/([0-9]{1,2})\s*[\/月]\s*([0-9]{1,2})/);
+  if(m&&m[1]>=1&&m[1]<=12){let r=mk(b.getFullYear(),m[1]-1,+m[2]);if(r&&r<addDays(base,-60))r=mk(b.getFullYear()+1,m[1]-1,+m[2]);if(r)return r;}
+  m=t.match(/([0-9]{1,2})\s*日(?!間)/);
+  if(m&&m[1]>=1&&m[1]<=31)for(let i=0;i<3;i++){const r=mk(b.getFullYear(),b.getMonth()+i,+m[1]);if(r&&r>=base)return r;}
+  if(/明後日|あさって/.test(t))return addDays(base,2);
+  if(/明日|あした/.test(t))return addDays(base,1);
+  if(/本日|今日/.test(t))return base;
+  m=t.match(/([日月火水木金土])曜/);
+  if(m)return addDays(base,(('日月火水木金土'.indexOf(m[1])-b.getDay()+7)%7)||7);
+  return '';
+}
+/* 取引先の見当：文中の名前 → 同じ人の前回 → 同じグループの前回 */
+function guessClient(line){
+  const n=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s・_-]/g,'');
+  const find=s=>{const x=n(s);if(!x)return '';const h=clientList().filter(c=>x.includes(n(c.name)));return h.length===1?h[0].id:'';};
+  const inText=find(line.text);if(inText)return inText;
+  if(/ガーデン/.test(line.text)){const g=clientList().filter(c=>/garden|ガーデン/i.test(c.name));if(g.length===1)return g[0].id;}
+  const past=S.orders.filter(o=>o.confirmed&&o.line&&o.client&&S.clients[o.client]).sort((a,b)=>(b.line.at||0)-(a.line.at||0));
+  const p=past.find(o=>line.uid&&o.line.uid===line.uid&&o.line.gid===line.gid)||past.find(o=>line.gid&&o.line.gid===line.gid);
+  return p?p.client:find(line.group);
+}
+/* 表示用にそろえる。LINEから届いたままの発注は、読み取った内容を仮に入れる */
+function ordView(o){
+  if(o.confirmed||!o.line)return {...o,items:o.items||[],st:ordDone(o)?'done':''};
+  return {...o,client:guessClient(o.line),date:parseOrderDate(o.line.text,o.line.at),items:parseOrderItems(o.line.text),memo:'',st:'new'};
+}
+function ordDone(o){return !!o.delivery&&S.deliveries.some(d=>d._key===o.delivery);}
+/* 同じ取引先・店舗・納品日の発注は、自動で1つにまとめて扱う。元の記録は消さない。
+   確認待ちと納品書済は混ぜない。into は「直す」で別の発注にまとめ終わった印 */
+function ordGroups(){
+  const ids=new Set(S.orders.map(o=>o._key)),by={},out=[];
+  S.orders.filter(o=>!(o.into&&ids.has(o.into))).map(ordView).sort((a,b)=>(a.created||0)-(b.created||0)).forEach(o=>{
+    const g={...o,keys:[o._key],lines:o.line?[o.line]:[]},k=JSON.stringify([o.client,o.store||'',o.date]),t=by[k];
+    if(o.st!==''||!o.client||!o.date){out.push(g);return;}
+    if(!t){by[k]=g;out.push(g);return;}
+    t.keys.push(o._key);t.lines.push(...g.lines);t.items=[...t.items,...o.items];
+    if(o.memo&&!(t.memo||'').split('\n').includes(o.memo))t.memo=t.memo?t.memo+'\n'+o.memo:o.memo;
+  });
+  return out;
+}
+function ordGroup(key){return ordGroups().find(g=>g.keys.includes(key));}
+/* まとめた発注に、into でつながっている元の記録も足す */
+function ordLinked(keys){const s=new Set(keys);let n;do{n=s.size;S.orders.forEach(o=>{if(o.into&&s.has(o.into))s.add(o._key);});}while(s.size>n);return [...s];}
+/* 何件かの発注を一度に書きかえる。途中まで書かれた状態にはならない */
+function ordWrite(map){const w={};Object.entries(map).forEach(([k,v])=>{if(v===null)w[k]=null;else Object.entries(v).forEach(([f,x])=>{w[k+'/'+f]=x;});});return db.ref('fishhack/orders').update(w);}
+// 文中の https://… を押せるリンクにする（インフォマートの取引ページなど）。esc した後の文字に使う
+function linkify(h){return String(h).replace(/https:\/\/[^\s<"]+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`);}
+function ordName(o){return (S.clients[o.client]||{}).name||(o.line&&(o.line.group||o.line.name))||'取引先を選ぶ';}
+/* 宅配便の取引先は、納品日より前に出荷する。取引先の設定がなければ CABLE だけ前日 */
+function shipDays(cid){const c=S.clients[cid]||{};return c.ship_before!=null?+c.ship_before:(/^cable$/i.test((c.name||'').trim())?1:0);}
+function shipDate(o){const n=shipDays(o.client);return n&&o.date?addDays(o.date,-n):'';}
+function md(d){return (+d.slice(5,7))+'/'+(+d.slice(8));}
+function ordQty(i){return (i.qty===''||i.qty==null?'':i.qty)+(i.unit||'');}
+const ORD_LABEL={new:'確認待ち',done:'納品書済','':'発注受付'};
+
+function calMove(n){const [y,m]=calYm.split('-').map(Number);const d=new Date(y,m-1+n,1);calYm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  calDay=calYm===todayStr().slice(0,7)?todayStr():calYm+'-01';renderCal();}
+function calPick(d){calDay=d;calYm=d.slice(0,7);renderCal();}
+
+function renderCal(){
+  if(!calYm){calDay=todayStr();calYm=calDay.slice(0,7);}
+  const list=ordGroups();
+  // 宅配便の発注は、作業をする出荷日に内容を出し、納品日には「着」だけを出す
+  const by={},put=(d,o)=>(by[d]=by[d]||[]).push(o);
+  list.forEach(o=>{if(!o.date)return;const s=shipDate(o);if(s){put(s,{...o,ship:s});put(o.date,{...o,arrive:s});}else put(o.date,o);});
+  // 納品書を作り終えた発注は、一番下へ（ほかの順番は変えない）
+  Object.values(by).forEach(os=>os.sort((a,b)=>(a.st==='done')-(b.st==='done')));
+  const [y,m]=calYm.split('-').map(Number);
+  document.getElementById('calTitle').textContent=y+'年'+m+'月';
+  const first=calYm+'-01',start=addDays(first,-new Date(y,m-1,1).getDay());
+  const weeks=Math.ceil((new Date(y,m-1,1).getDay()+new Date(y,m,0).getDate())/7);
+  let h='日月火水木金土'.split('').map((w,i)=>`<div class="cal-dow ${i===0?'sun':i===6?'sat':''}">${w}</div>`).join('');
+  for(let i=0;i<weeks*7;i++){
+    const d=addDays(start,i),os=by[d]||[],w=i%7;
+    const worst=os.some(o=>o.st==='new')?'new':os.length&&os.every(o=>o.st==='done')?'done':'';
+    h+=`<button class="cal-day${w===0?' sun':w===6?' sat':''}${d.slice(0,7)!==calYm?' out':''}${d===todayStr()?' today':''}${d===calDay?' sel':''}" onclick="calPick('${d}')" aria-label="${+d.slice(5,7)}月${+d.slice(8)}日 発注${os.length}件">
+      <span class="n">${+d.slice(8)}</span>${os.slice(0,3).map(o=>`<span class="ochip ${o.arrive?'arrive':o.st}">${o.ship?'出荷 ':o.arrive?'着 ':''}${esc(ordName(o))}</span>`).join('')}${os.length>3?`<span class="cal-more">ほか${os.length-3}件</span>`:''}${os.length?`<span class="cal-count ${worst}">${os.length}</span>`:''}</button>`;
+  }
+  document.getElementById('calGrid').innerHTML=h;
+  // 選んだ日
+  const dd=new Date(calDay+'T00:00:00'),day=by[calDay]||[];
+  document.getElementById('calDayTitle').textContent=(dd.getMonth()+1)+'月'+dd.getDate()+'日（'+'日月火水木金土'[dd.getDay()]+'）の発注'+(day.length?' '+day.length+'件':'');
+  document.getElementById('calDayBody').innerHTML=day.map(o=>o.arrive?`<div class="oitem"><div class="oitem-hd"><b>${esc(ordName(o))}</b><span class="ochip arrive">${md(o.arrive)}に出荷した分が着く日</span></div></div>`:`<div class="oitem">
+      <div class="oitem-hd"><b>${esc(ordName(o))}</b>${o.store?`<span class="store-badge">${esc(o.store)}</span>`:''}<span class="ochip ${o.st}">${ORD_LABEL[o.st]}</span></div>
+      ${o.ship?`<div class="oship">この日に宅配便で出荷 → ${md(o.date)} 着</div>`:''}
+      ${o.keys.length>1?`<div class="ojoin">${o.keys.length}回の発注をまとめています</div>`:''}
+      <table class="olines">${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(ordQty(i))}</td></tr>`).join('')}</table>
+      ${o.memo?`<div class="omemo">${esc(o.memo)}</div>`:''}
+      <div class="oact">${o.st==='new'?`<button class="btn btn-sm btn-primary" onclick="openOrder('${esc(o._key)}')">内容を確認する</button>`
+        :(o.st==='done'?`<button class="btn btn-sm" onclick="openEditDelivery('${esc(o.delivery)}')">納品書を開く</button>`:`<button class="btn btn-sm btn-primary" onclick="orderToDelivery('${esc(o._key)}')">納品書にする</button>`)
+        +`<button class="btn btn-sm" onclick="openOrder('${esc(o._key)}')">直す</button>`}</div>
+    </div>`).join('')||'<div class="empty"><div class="msg">この日の発注はまだありません</div><div class="hint">「＋ 発注」から入れられます</div></div>';
+  // LINEの確認待ち
+  const nw=list.filter(o=>o.st==='new');
+  document.getElementById('ordInbox').style.display=nw.length?'':'none';
+  document.getElementById('ordInboxTitle').textContent='LINE・インフォマートから届いた発注　確認待ち '+nw.length+'件';
+  document.getElementById('ordInboxBody').innerHTML=nw.map(o=>{const a=new Date(o.line.at||o.created);return `<div class="oinbox-row">
+      <div class="tx"><b>${esc(ordName(o))}</b> <span class="muted" style="font-size:12px">${esc(o.line.name||'')} ${a.getMonth()+1}/${a.getDate()} ${a.getHours()}:${String(a.getMinutes()).padStart(2,'0')} 受信・${o.date?'納品 '+md(o.date)+(shipDate(o)?'（出荷 '+md(shipDate(o))+'）':''):'納品日の記載なし'}</span><br>${linkify(esc(o.items.map(i=>i.name+' '+ordQty(i)).join('、')||o.line.text))}</div>
+      <button class="btn btn-sm btn-primary" onclick="openOrder('${esc(o._key)}')">内容を確認する</button></div>`;}).join('');
+}
+
+/* ---------- 発注の入力 ---------- */
+/* LINEの文章を貼り付けて、入力欄に読み取る（自動返信役が入る前の注文に使う） */
+function readPasted(){
+  const t=document.getElementById('omPaste').value.trim();
+  if(!t){toast('LINEの文章を貼り付けてください','err');return;}
+  const items=parseOrderItems(t),d=parseOrderDate(t),c=guessClient({text:t});
+  if(!items.length){toast('品目を読み取れませんでした。下の欄に入れてください','err');return;}
+  if(c){document.getElementById('omClient').value=c;fillOrderStores();}
+  if(d)document.getElementById('omDate').value=d;
+  document.getElementById('omItems').innerHTML='';items.forEach(i=>addOrderRow(i));showShip();
+  toast(c&&d?'読み取りました。内容を確かめて保存してください':'読み取りました。'+(c?'':'取引先')+(c||d?'':'と')+(d?'':'納品日')+'を選んでください','ok');
+}
+function showShip(){
+  const n=shipDays(document.getElementById('omClient').value),d=document.getElementById('omDate').value,e=document.getElementById('omShip');
+  e.style.display=n&&d?'':'none';if(n&&d)e.textContent='宅配便の取引先です。'+md(addDays(d,-n))+' に出荷します。';
+}
+function fillOrderStores(keep){
+  const st=(S.clients[document.getElementById('omClient').value]||{}).stores||[];
+  document.getElementById('omStoreField').style.display=st.length?'':'none';
+  const s=document.getElementById('omStore');
+  s.innerHTML='<option value="">— 店舗を選択 —</option>'+st.map(x=>`<option>${esc(x)}</option>`).join('');
+  s.value=st.includes(keep)?keep:'';
+}
+function addOrderRow(i,focus){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td><input class="om-name" list="omNames" lang="ja" placeholder="品名" aria-label="品名" autocomplete="off"></td>
+    <td><input class="om-qty" type="number" step="0.01" min="0" inputmode="decimal" aria-label="数量"></td>
+    <td><input class="om-unit" list="omUnits" aria-label="単位" autocomplete="off"></td>
+    <td><button class="btn btn-sm btn-ghost" aria-label="この行を消す" onclick="this.closest('tr').remove()">×</button></td>`;
+  tr.querySelector('.om-name').value=i.name||'';tr.querySelector('.om-qty').value=i.qty??'';tr.querySelector('.om-unit').value=i.unit??'尾';
+  document.getElementById('omItems').appendChild(tr);
+  if(focus)tr.querySelector('.om-name').focus();
+}
+function openOrder(key){
+  const g=key?ordGroup(key):null;
+  if(key&&!g)return;
+  const o=g||{client:'',date:calDay||todayStr(),items:[],lines:[]};
+  omKeys=g?g.keys:[];
+  document.getElementById('omTitle').textContent=!key?'発注を入れる':o.st==='new'?'LINEの発注を確認する':'発注を直す';
+  document.getElementById('omLine').innerHTML=o.lines.map(l=>`<div class="field"><label>${l.group==='インフォマート'?'インフォマートの発注（'+esc(l.name||'')+'）':`LINEの文章（${esc(l.group||'')} ${esc(l.name||'')}）`}</label></div><div class="oline-src">${linkify(esc(l.text))}</div>`).join('');
+  document.getElementById('omNames').innerHTML='';
+  (S.items||[]).slice(0,200).forEach(it=>{if(it&&it.name){const p=document.createElement('option');p.value=it.name;document.getElementById('omNames').appendChild(p);}});
+  document.getElementById('omClient').innerHTML='<option value="">— 取引先を選択 —</option>'+clientList().map(c=>{const p=document.createElement('option');p.value=c.id;p.textContent=c.name;return p.outerHTML;}).join('');
+  document.getElementById('omClient').value=S.clients[o.client]?o.client:'';
+  fillOrderStores(o.store);
+  document.getElementById('omDate').value=o.date||'';
+  document.getElementById('omMemo').value=o.memo||'';
+  document.getElementById('omItems').innerHTML='';
+  (o.items.length?o.items:[{}]).forEach(i=>addOrderRow(i));
+  document.getElementById('omDel').style.display=key?'':'none';
+  document.getElementById('omPaste').value='';document.getElementById('omPasteBox').style.display=key?'none':'';showShip();
+  document.getElementById('orderModal').classList.add('on');
+}
+async function saveOrder(){
+  const cid=document.getElementById('omClient').value,date=document.getElementById('omDate').value;
+  if(!cid){toast('取引先を選んでください','err');return;}
+  if(!date){toast('納品日を入れてください','err');return;}
+  const st=(S.clients[cid]||{}).stores||[],store=document.getElementById('omStore').value;
+  if(st.length&&!store){toast('店舗を選んでください','err');return;}
+  const items=[...document.querySelectorAll('#omItems tr')].map(tr=>({name:tr.querySelector('.om-name').value.trim(),qty:parseFloat(tr.querySelector('.om-qty').value)||'',unit:tr.querySelector('.om-unit').value.trim()})).filter(i=>i.name);
+  if(!items.length){toast('品目を1つ以上入れてください','err');return;}
+  const rec={client:cid,store:store||null,date,items,memo:document.getElementById('omMemo').value.trim()||null,confirmed:true};
+  try{
+    if(omKeys.length){const [k,...rest]=omKeys,w={[k]:{...rec,edited:Date.now()}};rest.forEach(x=>{w[x]={into:k};});await ordWrite(w);}
+    else await db.ref('fishhack/orders/o'+Date.now()).set({...rec,created:Date.now()});
+    closeModal('orderModal');calPick(shipDate(rec)||date);toast('発注を保存しました','ok');
+  }catch(e){console.error(e);toast('保存失敗：'+e.message,'err');}
+}
+async function deleteOrder(){
+  if(!omKeys.length||!confirm((omKeys.length>1?'まとめている'+omKeys.length+'回分の発注を、全部':'この発注を')+'削除します。元に戻せません。よろしいですか？'))return;
+  try{await ordWrite(Object.fromEntries(ordLinked(omKeys).map(k=>[k,null])));closeModal('orderModal');toast('発注を削除しました','ok');}
+  catch(e){console.error(e);toast('削除失敗：'+e.message,'err');}
+}
+
+/* ---------- 発注 → 納品書 ---------- */
+/* 「真鯛」→ この取引先に最近出した「活〆マダイ」など、納品書の品名に合わせる */
+function ordItemName(name,cid){
+  if(S.items.some(i=>i&&i.name===name))return name;
+  let k=name.normalize('NFKC');FISH_KANA.forEach(([a,b])=>{k=k.split(a).join(b);});
+  k=k.replace(/\s*卸し?$/,'').replace(/^.*用/,'').trim();
+  let best=null;
+  S.deliveries.forEach(d=>{if(d.client===cid&&d.date)(d.items||[]).forEach(i=>{if(i.name&&i.name.replace(/^(?:活〆|活|生)/,'')===k.replace(/^(?:活〆|活|生)/,'')&&(!best||d.date>best.date))best={date:d.date,name:i.name};});});
+  return best?best.name:name;
+}
+function orderToDelivery(key){
+  const o=ordGroup(key);if(!o)return;
+  if(!S.clients[o.client]){toast('取引先が見つかりません。「直す」から選び直してください','err');return;}
+  if(readItems().some(r=>r.name)&&!confirm('「納品書を作る」の入力中の内容を、この発注の内容で置き換えます。よろしいですか？'))return;
+  resetForm();
+  document.getElementById('nvClient').value=o.client;onClientChange();
+  if(o.store){document.getElementById('nvStore').value=o.store;autoShip();}
+  document.getElementById('nvDate').value=o.date;
+  document.getElementById('nvItems').innerHTML='';
+  (o.items||[]).forEach(i=>{
+    const name=ordItemName(i.name,o.client),it=S.items.find(x=>x&&x.name===name)||{};
+    // 納品書の数量はkgなどの実数。尾・本・枚の数は入れず、量った数を入れてもらう
+    addItemRow({qty:/^(kg|パック|箱|個|ケース|袋)$/.test(i.unit)?i.qty:'',name,origin:String((it.origins||[])[0]||'').replace(/[(（]\d+尾[)）]$/,''),price:latestPrice(name,o.client)||'',disc:'',tax:itemTax(name)});
+  });
+  ordToDelivery=o.keys;
+  const b=document.getElementById('nvOrder');b.style.display='';
+  b.innerHTML='<b>発注の内容</b>　'+esc((o.items||[]).map(i=>i.name+' '+ordQty(i)).join('、'))+(o.memo?'<br>'+esc(o.memo):'')+'<br>品名と単価を確かめ、量った数量を入れて保存してください。';
+  calcTotals();showPage('new');
+}
+
+/* 保存のボタンは、1回ずつ受け付ける */
+saveDelivery=oneSave(saveDelivery);saveEditDelivery=oneSave(saveEditDelivery);saveBill=oneSave(saveBill);saveQuote=oneSave(saveQuote);
+saveOrder=oneSave(saveOrder);saveClient=oneSave(saveClient);xlImport=oneSave(xlImport);
+</script>
+</body>
+</html>
