@@ -1257,7 +1257,8 @@ function showPage(p){
   document.querySelectorAll('.page').forEach(el=>el.classList.remove('on'));
   document.querySelectorAll('.tab').forEach(el=>el.classList.remove('on'));
   document.getElementById('page-'+p).classList.add('on');
-  document.querySelector('.tab[data-p="'+p+'"]').classList.add('on');
+  const tb=document.querySelector('.tab[data-p="'+p+'"]');tb.classList.add('on');
+  tb.parentNode.scrollLeft=tb.offsetLeft-tb.parentNode.offsetLeft-(tb.parentNode.clientWidth-tb.offsetWidth)/2; // スマホで、選んだタブが画面の外に隠れないようにする
   window.scrollTo(0,0);
 }
 
